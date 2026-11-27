@@ -52,6 +52,139 @@ let
     export PATH="$mise_shims:$PATH"
     exec "$mise_shims/npx" "$@"
   '';
+  # Non-interactive shells (agent bash tools, VS Code tasks, scripts) do not
+  # source .zshrc, so `direnv hook zsh` never runs. Expose a dedicated
+  # single-binary shim dir from .zshenv so `php` resolves the project's .envrc
+  # keg without shifting precedence for any other Homebrew/Nix tool.
+  phpShims = ''
+    case ":$PATH:" in
+      *":$HOME/.local/share/php-shims:"*) ;;
+      *) export PATH="$HOME/.local/share/php-shims:$PATH" ;;
+    esac
+  '';
+  phpShimDirenvConfig = pkgs.writeTextDir "direnv.toml" ''
+    [global]
+    log_filter = "^$"
+    log_format = "-"
+  '';
+  # GUI/extension/MCP processes (VS Code, Kilo, OpenCode, Claude Code,
+  # Antigravity) spawn `php artisan boost:mcp` without interactive zsh, so
+  # `direnv hook zsh` never loads the project's `.envrc` PHP keg. This shim
+  # checks for an ancestor `.envrc` (from $PWD, or from a script path arg
+  # like `/path/to/app/artisan`), loads approved `.envrc` exports via
+  # `direnv export bash` so `direnv allow` trust checks still apply (falling
+  # back to default PHP if blocked), then execs the first real `php` on PATH
+  # (falling back to Homebrew's default PHP when PATH lacks Homebrew).
+  phpShim = pkgs.writeShellScriptBin "php" ''
+    set -euo pipefail
+
+    self="$(${pkgs.coreutils}/bin/realpath "''${BASH_SOURCE[0]}")"
+
+    find_envrc_dir() {
+      local dir
+      dir="$(${pkgs.coreutils}/bin/realpath "$1")"
+      while [ -n "$dir" ]; do
+        if [ -f "$dir/.envrc" ]; then
+          printf '%s\n' "$dir"
+          return 0
+        fi
+        [ "$dir" = "/" ] && break
+        dir="$(${pkgs.coreutils}/bin/dirname "$dir")"
+      done
+      return 1
+    }
+
+    find_script_arg() {
+      local candidate_arg
+      while [ "$#" -gt 0 ]; do
+        case "$1" in
+          --)
+            shift
+            if [ "$#" -gt 0 ] && [ -f "$1" ]; then
+              printf '%s\n' "$1"
+              return 0
+            fi
+            return 1
+            ;;
+          -f)
+            shift
+            if [ "$#" -gt 0 ] && [ -f "$1" ]; then
+              printf '%s\n' "$1"
+              return 0
+            fi
+            return 1
+            ;;
+          -f?*)
+            candidate_arg="''${1#-f}"
+            if [ -f "$candidate_arg" ]; then
+              printf '%s\n' "$candidate_arg"
+              return 0
+            fi
+            return 1
+            ;;
+          -c|-d|-r|-B|-R|-F|-E|-S|-t|-z|--rf|--rc|--re|--rz|--ri)
+            shift
+            if [ "$#" -gt 0 ]; then shift; fi
+            ;;
+          -*)
+            shift
+            ;;
+          *)
+            if [ -f "$1" ]; then
+              printf '%s\n' "$1"
+              return 0
+            fi
+            return 1
+            ;;
+        esac
+      done
+      return 1
+    }
+
+    target_dir=""
+    if target_dir="$(find_envrc_dir "$PWD")"; then
+      :
+    elif script_arg="$(find_script_arg "$@")"; then
+      script_dir="$(${pkgs.coreutils}/bin/dirname "$(${pkgs.coreutils}/bin/realpath "$script_arg")")"
+      target_dir="$(find_envrc_dir "$script_dir" || true)"
+    fi
+
+    if [ -n "$target_dir" ]; then
+      direnv_cfg="''${DIRENV_CONFIG:-}"
+      if [ -z "$direnv_cfg" ]; then
+        if [ -n "''${XDG_CONFIG_HOME:-}" ]; then
+          direnv_cfg="$XDG_CONFIG_HOME/direnv"
+        elif [ -n "''${HOME:-}" ]; then
+          direnv_cfg="$HOME/.config/direnv"
+        fi
+      fi
+      if [ -z "$direnv_cfg" ] || [ ! -f "$direnv_cfg/direnv.toml" ]; then
+        direnv_cfg="${phpShimDirenvConfig}"
+      fi
+
+      if env_exports="$(cd -P "$target_dir" && DIRENV_CONFIG="$direnv_cfg" ${pkgs.direnv}/bin/direnv export bash)"; then
+        if [ -n "$env_exports" ]; then
+          eval "$env_exports"
+        fi
+      fi
+    fi
+
+    IFS=: read -r -a path_dirs <<< "''${PATH-}"
+    if [ "''${#path_dirs[@]}" -gt 0 ]; then
+      for dir in "''${path_dirs[@]}"; do
+        [ -n "$dir" ] || continue
+        candidate="''${dir%/}/php"
+        if [ -f "$candidate" ] && [ -x "$candidate" ]; then
+          resolved="$(${pkgs.coreutils}/bin/realpath "$candidate" 2>/dev/null || true)"
+          if [ -n "$resolved" ] && [ "$resolved" != "$self" ]; then
+            exec "$candidate" "$@"
+          fi
+        fi
+      done
+    fi
+
+    exec ${brewPrefix}/bin/php "$@"
+  '';
   # Android SDK paths live here instead of home.sessionPath/sessionVariables.
   # Those are guarded by Home Manager's __HM_SESS_VARS_SOURCED marker, which a
   # long-lived VS Code server can inherit from a shell that started before a
@@ -160,6 +293,7 @@ in
     lazygit
     neovim
     npxShim   # npx for GUI/extension processes; dispatches to mise's Node
+    phpShim   # php for GUI/MCP/non-interactive processes; loads .envrc via direnv
     # agent tooling
     treehouse    # isolated git worktrees so parallel jobs can't collide
     no-mistakes  # review-and-test gate for PR work
@@ -192,8 +326,15 @@ in
     enable = true;
     autosuggestion.enable = true;      # ghost text from history
     syntaxHighlighting.enable = true;  # commands turn green when valid
-    envExtra = miseShims + safeChainShims + androidSdk + javaHome;
+    envExtra = miseShims + safeChainShims + phpShims + androidSdk + javaHome;
     initContent = ''
+      # Keep the direnv-aware php shim ahead of /opt/homebrew/bin/php, which
+      # /etc/zshrc's `brew shellenv` prepends. Assign via `path=(...)` instead
+      # of scalar `export PATH=...` so `typeset -U path` deduplicates the
+      # earlier .zshenv entry while keeping the leading shim entry first.
+      # Interactive `direnv hook zsh` runs later on precmd/chpwd and prepends
+      # the project's PHP keg ahead of this shim.
+      path=("$HOME/.local/share/php-shims" $path)
       bindkey '^f' autosuggest-accept
       # Wrap npm, npx, pip, etc. as zsh functions (see configuration.nix brews).
       # Home Manager owns .zshrc as a read-only store symlink, so the source
@@ -275,6 +416,10 @@ in
       cmd_duration.format = "[$duration]($style) ";
     };
   };
+
+  # Stable single-binary shim dir so long-lived processes (VS Code, MCP hosts)
+  # keep resolving the current php shim across rebuilds.
+  home.file.".local/share/php-shims/php".source = "${phpShim}/bin/php";
 
   # Edit-in-place: the real file stays in my repo, ~/.config just points at it.
   home.file.".config/wezterm".source =
