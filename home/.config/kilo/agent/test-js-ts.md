@@ -3,6 +3,7 @@ description: Internal JavaScript and TypeScript unit-testing specialist for Dele
 mode: subagent
 hidden: true
 color: "#3178C6"
+model: deepseek/deepseek-flash
 permission:
   task: deny
   question: deny

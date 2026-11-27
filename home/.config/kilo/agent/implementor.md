@@ -3,6 +3,7 @@ description: Internal implementation subagent for Delegator. A senior developer 
 mode: subagent
 hidden: true
 color: "#2A9D8F"
+model: deepseek/deepseek-flash
 permission:
   task: deny
   question: deny

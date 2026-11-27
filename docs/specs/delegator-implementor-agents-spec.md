@@ -13,7 +13,7 @@ The executable definitions are the source of truth:
 - [test-js-ts](../../home/.config/kilo/agent/test-js-ts.md) - standalone JavaScript and TypeScript unit-testing specialist (`>= 80%` coverage).
 - [test-react-nextjs](../../home/.config/kilo/agent/test-react-nextjs.md) - React and Next.js unit-testing specialist (`>= 80%` coverage).
 - [test-vue-nuxt](../../home/.config/kilo/agent/test-vue-nuxt.md) - Vue 3 and Nuxt unit-testing specialist (`>= 80%` coverage).
-- [kilo.jsonc](../../home/.config/kilo/kilo.jsonc) - Kilo global permissions (allowlisting safe read-only inspection/build/`XDEBUG_MODE=off` commands before secret/mutation denies), cached `@playwright/mcp` startup, MCP servers, and `default_agent: "delegator"`. (`test-*` and `implementor` frontmatters further deny unused MCP schemas per role.)
+- [kilo.jsonc](../../home/.config/kilo/kilo.jsonc) - Kilo global permissions (allowlisting safe read-only inspection/build/`XDEBUG_MODE=off` commands before secret/mutation denies), cached `@playwright/mcp` startup, MCP servers, built-in `explore` pinned to `deepseek/deepseek-flash` (DeepSeek V4.1 Flash 1017 via the `deepseek` provider), and `default_agent: "delegator"`. (`test-*` and `implementor` frontmatters further deny unused MCP schemas per role.)
 - [home.nix](../../home.nix) - symlinks `~/.config/kilo/agent/`, `~/.config/kilo/kilo.jsonc`, and `~/.kilo/rules`.
 
 ## Roles
@@ -81,6 +81,6 @@ To ensure generated unit tests are free of hallucinated assertions, weakened ass
 
 Agent markdown files live under `home/.config/kilo/agent/` (and Antigravity mirrors under `home/.gemini/config/agents/`) and are symlinked via [home.nix](../../home.nix). After `./rebuild.sh`:
 
-- Agent files start with valid YAML frontmatter using `mode: primary` (`delegator`) and `mode: subagent` (`hidden: true` for subagents).
+- Agent files start with valid YAML frontmatter using `mode: primary` (`delegator`, with no pinned `model` so it remains user-selectable) and `mode: subagent` (`hidden: true` and `model: deepseek/deepseek-flash` - DeepSeek V4.1 Flash 1017 via the `deepseek` provider - for all 6 custom Kilo subagents; built-in `explore` is pinned to the same model in `kilo.jsonc`).
 - `nix-instantiate --parse home.nix` succeeds.
 - `kilo` lists `delegator` as the default primary agent with `orchestrator` disabled and exposes `explore`, `researcher`, `implementor`, `test-laravel`, `test-js-ts`, `test-react-nextjs`, and `test-vue-nuxt` to the Task tool.

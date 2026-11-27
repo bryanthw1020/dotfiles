@@ -3,6 +3,7 @@ description: Internal Vue and Nuxt unit-testing specialist for Delegator. Exclus
 mode: subagent
 hidden: true
 color: "#00DC82"
+model: deepseek/deepseek-flash
 permission:
   task: deny
   question: deny

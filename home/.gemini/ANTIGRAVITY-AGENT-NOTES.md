@@ -52,7 +52,7 @@ the installed binary (`~/.gemini/antigravity-cli/builtin/`).
 | `mode: primary` / `mode: subagent` | `mainAgent: true, subagent: false` for Delegator; `mainAgent: false, subagent: true` for Researcher, Implementor, and the four `test-*` specialists. |
 | `hidden: true` | Kept; `hidden` is a supported Markdown agent key. |
 | `color` | Dropped. Antigravity has no agent color key. |
-| `model` pinned per agent | Sources pin none, so every agent uses `model: inherit`. |
+| `model` pinned per agent | Kilo subagents (all 6 custom subagents plus built-in `explore` via `kilo.jsonc`) pin `deepseek/deepseek-flash` while `delegator` stays unset; Antigravity mirrors keep `model: inherit` because Antigravity does not use Kilo provider IDs. |
 | `permission` denylist | Converted to an explicit `tools` allowlist per agent, plus prose for the restrictions that a tool allowlist cannot express. |
 | `permission` inheritance (the `edit: deny` exemption and write/MCP denies propagating into TaskTool child sessions) | No equivalent. Antigravity has no permission inheritance: each agent's `tools` allowlist is independent, and a deny is expressed by omitting the tool from that agent's list. Every agent must therefore be enumerated separately, and no parent deny is carried into a subagent. |
 | Worktree/branch isolation rules | No Antigravity equivalent. Retained as body prose in `delegator.md`, `implementor.md`, and `test-*.md`; nothing in the runtime enforces them. |

@@ -349,6 +349,9 @@
   "agents": {
     "orchestrator": {
       "disabled": true
+    },
+    "explore": {
+      "model": "deepseek/deepseek-flash"
     }
   },
   "default_agent": "delegator",

@@ -3,6 +3,7 @@ description: Internal React and Next.js unit-testing specialist for Delegator. E
 mode: subagent
 hidden: true
 color: "#61DAFB"
+model: deepseek/deepseek-flash
 permission:
   task: deny
   question: deny

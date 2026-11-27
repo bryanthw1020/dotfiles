@@ -3,6 +3,7 @@ description: Internal PHP and Laravel unit-testing specialist for Delegator. Exc
 mode: subagent
 hidden: true
 color: "#FF2D20"
+model: deepseek/deepseek-flash
 permission:
   task: deny
   question: deny

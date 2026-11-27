@@ -3,6 +3,7 @@ description: Internal read-only research and verification subagent for Delegator
 mode: subagent
 hidden: true
 color: "#6C8EBF"
+model: deepseek/deepseek-flash
 permission:
   edit: deny
   write: deny
