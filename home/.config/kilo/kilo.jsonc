@@ -1,8 +1,9 @@
 {
   "$schema": "https://app.kilo.ai/config.json",
-  // The installed CLI (kilo 7.8.8, OpenCode V1) rejects the V2 "permissions" and
-  // "providers" keys, and its IndexingConfig only accepts the v1 "provider" shape,
-  // so those keep their V1 forms until the CLI supports V2.
+  // The installed CLI (kilo 7.8.40, OpenCode V1) rejects the V2 "permissions" and
+  // "providers" keys, its IndexingConfig only accepts the v1 "provider" shape,
+  // and its V2->V1 "agents" migrator drops "variant" and "permission", so those
+  // keep their V1 forms ("permission", "provider", "agent") until the CLI supports V2.
   "permission": {
     "external_directory": {
       "*": "ask",
@@ -359,13 +360,39 @@
   },
   "small_model": "kilo/xiaomi/mimo-v2.6-flash",
   "model": "kilo/deepseek/deepseek-v4.1-flash-1017",
-  "agents": {
+  "agent": {
     "orchestrator": {
-      "disabled": true
+      "disable": true
     },
     "explore": {
-      // Built-in explore already sets "*": "deny" and exposes zero MCP tools.
-      "model": "deepseek/deepseek-flash"
+      // Top-level permission rules merge after built-in explore's "*": "deny",
+      // re-enabling edit/write (via *.env.example), global MCP allows, and
+      // mutating/build bash commands; deny them back here.
+      "model": "deepseek/deepseek-flash",
+      "variant": "low",
+      "permission": {
+        "edit": "deny",
+        "write": "deny",
+        "rea_*": "deny",
+        "playwright_*": "deny",
+        "github_*": "deny",
+        "laravel-boost_*": "deny",
+        "nuxt_*": "deny",
+        "nuxt-ui_*": "deny",
+        "bash": {
+          "php artisan *": "deny",
+          "XDEBUG_MODE=off *": "deny",
+          "pnpm --filter * run *": "deny",
+          "pnpm build*": "deny",
+          "pnpm run build*": "deny",
+          "npm run build*": "deny",
+          "composer test*": "deny",
+          "npx playwright test*": "deny",
+          "flutter test*": "deny",
+          "dart test*": "deny",
+          "no-mistakes *": "deny"
+        }
+      }
     }
   },
   "default_agent": "delegator",

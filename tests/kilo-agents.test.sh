@@ -79,7 +79,7 @@ assert_fm_literal() {
 }
 
 test_kilo_frontmatter_and_permissions() {
-  local file stem fm
+  local file stem fm denied_tool
   local count=0
 
   for file in "$KILO_DIR"/*.md; do
@@ -101,6 +101,8 @@ test_kilo_frontmatter_and_permissions() {
         "Kilo delegator.md must have mode: primary"
       assert_fm_not_matches "$fm" '^model:' \
         "Kilo delegator.md must not pin model so it remains user-selectable"
+      assert_fm_not_matches "$fm" '^variant:' \
+        "Kilo delegator.md must not pin variant so it remains user-selectable"
       assert_fm_matches "$fm" '^  edit:[[:space:]]+deny[[:space:]]*$' \
         "Kilo delegator.md must set edit: deny"
       assert_fm_matches "$fm" '^  bash:[[:space:]]+deny[[:space:]]*$' \
@@ -111,6 +113,10 @@ test_kilo_frontmatter_and_permissions() {
         "Kilo delegator.md must set todowrite: allow"
       assert_fm_not_matches "$fm" '^[[:space:]]*read:[[:space:]]*deny[[:space:]]*$' \
         "Kilo delegator.md must never set read: deny (leaks via TaskTool inheritance)"
+      for denied_tool in agent_manager_models background_process link_pr; do
+        assert_fm_matches "$fm" "^  ${denied_tool}:[[:space:]]+deny[[:space:]]*$" \
+          "Kilo delegator.md must set ${denied_tool}: deny"
+      done
     else
       assert_fm_matches "$fm" '^mode:[[:space:]]+subagent[[:space:]]*$' \
         "Kilo $stem.md must have mode: subagent"
@@ -118,12 +124,33 @@ test_kilo_frontmatter_and_permissions() {
         "Kilo $stem.md must have hidden: true"
       assert_fm_matches "$fm" '^model:[[:space:]]+deepseek/deepseek-flash[[:space:]]*$' \
         "Kilo $stem.md must pin model: deepseek/deepseek-flash"
+      case "$stem" in
+        architect|reviewer)
+          assert_fm_matches "$fm" '^variant:[[:space:]]+max[[:space:]]*$' \
+            "Kilo $stem.md must pin variant: max"
+          ;;
+        implementor|researcher|test-laravel|test-js-ts|test-react-nextjs|test-vue-nuxt)
+          assert_fm_matches "$fm" '^variant:[[:space:]]+high[[:space:]]*$' \
+            "Kilo $stem.md must pin variant: high"
+          ;;
+        qa-verifier)
+          assert_fm_matches "$fm" '^variant:[[:space:]]+low[[:space:]]*$' \
+            "Kilo $stem.md must pin variant: low"
+          ;;
+        *)
+          fail "Unexpected Kilo subagent stem for variant check: $stem"
+          ;;
+      esac
       assert_fm_matches "$fm" '^  task:[[:space:]]+deny[[:space:]]*$' \
         "Kilo $stem.md must set task: deny"
       assert_fm_matches "$fm" '^  question:[[:space:]]+deny[[:space:]]*$' \
         "Kilo $stem.md must set question: deny"
       assert_fm_matches "$fm" '^  agent_manager:[[:space:]]+deny[[:space:]]*$' \
         "Kilo $stem.md must set agent_manager: deny"
+      for denied_tool in agent_manager_models background_process schedule_wakeup cancel_wakeup cron_create cron_list cron_delete goal goal_report link_pr; do
+        assert_fm_matches "$fm" "^  ${denied_tool}:[[:space:]]+deny[[:space:]]*$" \
+          "Kilo $stem.md must set ${denied_tool}: deny"
+      done
       assert_fm_matches "$fm" '^  todowrite:[[:space:]]+deny[[:space:]]*$' \
         "Kilo $stem.md must set todowrite: deny"
 
@@ -203,13 +230,49 @@ extract_jsonc_block() {
 }
 
 test_kilo_jsonc_and_mcp_optimization() {
-  local kilo_jsonc github_block rea_block kilo_lines agy_lines
+  local kilo_jsonc github_block rea_block orchestrator_block explore_block kilo_lines agy_lines deny_rule spec_doc_file
   [ -f "$KILO_JSONC" ] || fail "missing $KILO_JSONC"
   kilo_jsonc=$(cat "$KILO_JSONC")
+
+  for spec_doc_file in "$KILO_JSONC" "$SPEC_DOC"; do
+    if grep -Fq '7.8.8' "$spec_doc_file"; then
+      fail "$spec_doc_file still references stale Kilo version 7.8.8"
+    fi
+  done
 
   for cmd in "git diff" "git status" "pnpm run lint" "pnpm run typecheck" "vendor/bin/pint"; do
     assert_contains "$kilo_jsonc" "\"$cmd\": \"allow\"" \
       "kilo.jsonc must allowlist bare command \"$cmd\""
+  done
+
+  assert_contains "$kilo_jsonc" '"agent": {' \
+    "kilo.jsonc must use V1 singular agent key so Kilo preserves variant"
+
+  orchestrator_block=$(extract_jsonc_block "orchestrator" "$KILO_JSONC")
+  [ -n "$orchestrator_block" ] || fail "kilo.jsonc missing agent.orchestrator block"
+  assert_contains "$orchestrator_block" '"disable": true' \
+    "kilo.jsonc agent.orchestrator must set disable: true under V1 agent key"
+
+  explore_block=$(extract_jsonc_block "explore" "$KILO_JSONC")
+  [ -n "$explore_block" ] || fail "kilo.jsonc missing agent.explore block"
+  assert_contains "$explore_block" '"model": "deepseek/deepseek-flash"' \
+    "kilo.jsonc agent.explore must pin model: deepseek/deepseek-flash"
+  assert_contains "$explore_block" '"variant": "low"' \
+    "kilo.jsonc agent.explore must set variant: low under V1 agent key"
+  for deny_rule in \
+    '"edit": "deny"' \
+    '"write": "deny"' \
+    '"nuxt_*": "deny"' \
+    '"nuxt-ui_*": "deny"' \
+    '"laravel-boost_*": "deny"' \
+    '"rea_*": "deny"' \
+    '"playwright_*": "deny"' \
+    '"github_*": "deny"' \
+    '"php artisan *": "deny"' \
+    '"XDEBUG_MODE=off *": "deny"'
+  do
+    assert_contains "$explore_block" "$deny_rule" \
+      "kilo.jsonc agent.explore must enforce $deny_rule"
   done
 
   github_block=$(extract_jsonc_block "github" "$KILO_JSONC")
@@ -293,6 +356,8 @@ test_antigravity_mirror_parity() {
       "Antigravity $stem.md must set model: inherit"
     assert_fm_not_matches "$fm" '^color:' \
       "Antigravity $stem.md must not contain color key"
+    assert_fm_not_matches "$fm" '^variant:' \
+      "Antigravity $stem.md must not contain Kilo-only variant key"
 
     tools=$(printf '%s\n' "$fm" | extract_agy_tools)
     [ -n "$tools" ] || fail "Antigravity $stem.md has empty tools list"

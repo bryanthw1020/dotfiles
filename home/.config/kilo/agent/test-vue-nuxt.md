@@ -4,10 +4,21 @@ mode: subagent
 hidden: true
 color: "#00DC82"
 model: deepseek/deepseek-flash
+variant: high
 permission:
   task: deny
   question: deny
   agent_manager: deny
+  agent_manager_models: deny
+  background_process: deny
+  schedule_wakeup: deny
+  cancel_wakeup: deny
+  cron_create: deny
+  cron_list: deny
+  cron_delete: deny
+  goal: deny
+  goal_report: deny
+  link_pr: deny
   todowrite: deny
   notebook_edit: deny
   notebook_execute: deny

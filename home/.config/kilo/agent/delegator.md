@@ -22,6 +22,9 @@ permission:
   # child sessions via TaskTool).
   edit: deny
   agent_manager: deny
+  agent_manager_models: deny
+  background_process: deny
+  link_pr: deny
   grep: deny
   glob: deny
   list: deny
