@@ -13,6 +13,7 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 KILO_DIR="$ROOT/home/.config/kilo/agent"
+KILO_JSONC="$ROOT/home/.config/kilo/kilo.jsonc"
 AGY_DIR="$ROOT/home/.gemini/config/agents"
 AGY_NOTES="$ROOT/home/.gemini/ANTIGRAVITY-AGENT-NOTES.md"
 SPEC_DOC="$ROOT/docs/specs/delegator-implementor-agents-spec.md"
@@ -157,16 +158,96 @@ test_kilo_frontmatter_and_permissions() {
             "Write Kilo $stem.md must deny git reset --hard*"
           assert_fm_literal "$fm" '"*>*": deny' \
             "Write Kilo $stem.md must deny *>* redirection"
+          if [ "$stem" = "implementor" ]; then
+            assert_fm_literal "$fm" '"rea_*": deny' \
+              "Kilo implementor.md must deny rea_*"
+            assert_fm_literal "$fm" '"github_*": deny' \
+              "Kilo implementor.md must deny github_*"
+            assert_fm_literal "$fm" '"playwright_*": deny' \
+              "Kilo implementor.md must deny playwright_*"
+          fi
           ;;
         *)
           fail "Unclassified Kilo agent stem in test_kilo_frontmatter_and_permissions: $stem"
           ;;
       esac
+      if [ "$stem" = "researcher" ]; then
+        assert_fm_literal "$fm" '"playwright_*": deny' \
+          "Kilo researcher.md must deny playwright_*"
+      fi
     fi
   done
 
   [ "$count" -eq 10 ] || fail "expected 10 Kilo agents, found $count"
   pass "Kilo frontmatter, hex colors, model pins, and permission contracts verified across $count agents"
+}
+
+extract_jsonc_block() {
+  local key=$1 file=$2
+  awk -v k="\"$key\": {" '
+    index($0, k) && !found {
+      found = 1
+      depth = 0
+    }
+    found {
+      print
+      line = $0
+      for (i = 1; i <= length(line); i++) {
+        c = substr(line, i, 1)
+        if (c == "{") depth++
+        else if (c == "}") depth--
+      }
+      if (depth == 0) exit
+    }
+  ' "$file"
+}
+
+test_kilo_jsonc_and_mcp_optimization() {
+  local kilo_jsonc github_block rea_block kilo_lines agy_lines
+  [ -f "$KILO_JSONC" ] || fail "missing $KILO_JSONC"
+  kilo_jsonc=$(cat "$KILO_JSONC")
+
+  for cmd in "git diff" "git status" "pnpm run lint" "pnpm run typecheck" "vendor/bin/pint"; do
+    assert_contains "$kilo_jsonc" "\"$cmd\": \"allow\"" \
+      "kilo.jsonc must allowlist bare command \"$cmd\""
+  done
+
+  github_block=$(extract_jsonc_block "github" "$KILO_JSONC")
+  [ -n "$github_block" ] || fail "kilo.jsonc missing mcp.servers.github block"
+  assert_contains "$github_block" '"enabled": false' \
+    "kilo.jsonc mcp.servers.github must default to enabled: false"
+
+  rea_block=$(extract_jsonc_block "rea" "$KILO_JSONC")
+  [ -n "$rea_block" ] || fail "kilo.jsonc missing mcp.servers.rea block"
+  assert_contains "$rea_block" '"enabled": false' \
+    "kilo.jsonc mcp.servers.rea must default to enabled: false"
+
+  kilo_lines=$(wc -l < "$KILO_DIR/delegator.md" | tr -d ' ')
+  agy_lines=$(wc -l < "$AGY_DIR/delegator.md" | tr -d ' ')
+  [ "$kilo_lines" -le 320 ] \
+    || fail "Kilo delegator.md exceeded 320 lines ($kilo_lines)"
+  [ "$agy_lines" -le 320 ] \
+    || fail "Antigravity delegator.md exceeded 320 lines ($agy_lines)"
+
+  local delegator_file
+  for delegator_file in "$KILO_DIR/delegator.md" "$AGY_DIR/delegator.md"; do
+    if grep -Fq 'Default to `SKILLS: none`' "$delegator_file"; then
+      fail "$delegator_file must not blindly default to SKILLS: none"
+    fi
+    grep -Fq 'auto-detect' "$delegator_file" \
+      || fail "$delegator_file must default domain tasks to auto-detect skills"
+    grep -Fq 'EXPECTED INVARIANTS' "$delegator_file" \
+      || fail "$delegator_file missing EXPECTED INVARIANTS handoff guidance"
+  done
+
+  grep -Fq 'NEVER emit the Final Report while' "$KILO_DIR/delegator.md" \
+    || fail "Kilo delegator.md missing hard pre-report todowrite sync guard"
+  grep -Fqi 'Mandatory pre-report' "$KILO_DIR/delegator.md" \
+    || fail "Kilo delegator.md missing Mandatory pre-report todowrite rule"
+  grep -Fq 'todowrite' "$KILO_DIR/delegator.md" \
+    || fail "Kilo delegator.md missing todowrite lifecycle rules"
+
+  pass "kilo.jsonc bare allows, MCP disables, and delegator budgets/guardrails ($kilo_lines/$agy_lines <= 320) verified"
 }
 
 test_delegator_task_allowlist_parity() {
@@ -284,6 +365,7 @@ test_global_hygiene_and_nix_wiring() {
 }
 
 test_kilo_frontmatter_and_permissions
+test_kilo_jsonc_and_mcp_optimization
 test_delegator_task_allowlist_parity
 test_antigravity_mirror_parity
 test_global_hygiene_and_nix_wiring

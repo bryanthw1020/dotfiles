@@ -29,8 +29,11 @@ permission:
     "pnpm test:e2e*": allow
     "pnpm run test:e2e*": allow
     "npm run test:e2e*": allow
+    "git status": allow
     "git status *": allow
+    "git diff": allow
     "git diff *": allow
+    "git show": allow
     "git show *": allow
     "git rev-parse *": allow
     # Read-only by contract: block commands that change files or git state.

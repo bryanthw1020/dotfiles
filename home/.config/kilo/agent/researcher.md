@@ -19,6 +19,7 @@ permission:
   semantic_search: allow
   webfetch: allow
   websearch: allow
+  "playwright_*": deny
   bash:
     # Allows first; last match wins, so the read-only denies below override these.
     "npx vitest run*": allow

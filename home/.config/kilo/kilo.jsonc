@@ -62,22 +62,34 @@
     "bash": {
       // Allows first; last match wins, so the denies below override these.
       "*": "ask",
+      "pnpm run lint": "allow",
       "pnpm run lint *": "allow",
+      "pnpm lint": "allow",
+      "pnpm lint *": "allow",
+      "pnpm run typecheck": "allow",
       "pnpm run typecheck *": "allow",
+      "pnpm typecheck": "allow",
+      "pnpm typecheck *": "allow",
+      "vendor/bin/pint": "allow",
       "vendor/bin/pint *": "allow",
       "pnpm --filter * run *": "allow",
       "npx eslint *": "allow",
       "php artisan *": "allow",
+      "git diff": "allow",
       "git diff *": "allow",
+      "git status": "allow",
       "git status *": "allow",
+      "git ls-files": "allow",
       "git ls-files *": "allow",
       "git rev-parse *": "allow",
+      "git log": "allow",
       "git log *": "allow",
       "git branch": "allow",
       "git branch --list *": "allow",
       "git branch -a *": "allow",
       "git branch -r *": "allow",
       "git branch -v *": "allow",
+      "git show": "allow",
       "git show *": "allow",
       "echo *": "allow",
       "pnpm --version *": "allow",
@@ -99,6 +111,7 @@
       "nix-instantiate --parse *": "allow",
       "bin/fm-*": "allow",
       "pgrep -fl fm-watch": "allow",
+      "ls": "allow",
       "ls *": "allow",
       "pwd": "allow",
       "which *": "allow",
@@ -351,6 +364,7 @@
       "disabled": true
     },
     "explore": {
+      // Built-in explore already sets "*": "deny" and exposes zero MCP tools.
       "model": "deepseek/deepseek-flash"
     }
   },
@@ -358,6 +372,8 @@
   "mcp": {
     "servers": {
       "github": {
+        // Flip to true when remote GitHub MCP reads are needed.
+        "enabled": false,
         "type": "local",
         "command": [
           "npx",
@@ -379,6 +395,8 @@
         ]
       },
       "rea": {
+        // Flip to true for reverse-engineering sessions.
+        "enabled": false,
         "type": "local",
         "command": [
           "npx",
