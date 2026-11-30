@@ -281,6 +281,85 @@ let
       '{ "x-opencode-session": $s, "User-Agent": $ua }')"
     exec ${strixWrapped}/bin/strix "$@"
   '';
+  # Reaps orphaned agent browser/MCP processes (PPID == 1) for the current
+  # user and any recorded session temp server PIDs under /tmp/agent-procs-$uid.
+  # Never targets active sessions (PPID != 1) or normal user browsers/servers.
+  agentReapOrphans = pkgs.writeShellScriptBin "agent-reap-orphans" ''
+    set -uo pipefail
+    dry_run=0
+    session=""
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        --dry-run)
+          dry_run=1
+          shift
+          ;;
+        --session)
+          shift
+          if [ "$#" -gt 0 ]; then
+            session="$1"
+            shift
+          fi
+          ;;
+        --session=*)
+          session="''${1#--session=}"
+          shift
+          ;;
+        *)
+          shift
+          ;;
+      esac
+    done
+
+    if [ -n "$session" ]; then
+      case "$session" in
+        *[!A-Za-z0-9._-]*|.|..) session="" ;;
+      esac
+    fi
+
+    uid="$(/usr/bin/id -u 2>/dev/null || printf '%s' "''${UID:-}")"
+    [ -n "$uid" ] || exit 0
+    self="$$"
+    parent="$PPID"
+
+    terminate_pid() {
+      local pid="$1"
+      local reason="$2"
+      case "$pid" in
+        ""|*[!0-9]*) return 0 ;;
+      esac
+      [ "$pid" -eq "$self" ] && return 0
+      [ "$pid" -eq "$parent" ] && return 0
+      /bin/ps -u "$uid" -p "$pid" >/dev/null 2>&1 || return 0
+      if [ "$dry_run" -eq 1 ]; then
+        printf '[dry-run] would terminate %s pid=%s\n' "$reason" "$pid"
+        return 0
+      fi
+      /usr/bin/pkill -TERM -P "$pid" >/dev/null 2>&1 || true
+      kill -TERM "$pid" >/dev/null 2>&1 || true
+    }
+
+    if [ -n "$session" ]; then
+      proc_dir="/tmp/agent-procs-$uid"
+      pidfile="$proc_dir/$session.pids"
+      if [ -d "$proc_dir" ] && [ ! -L "$proc_dir" ] && [ -O "$proc_dir" ] && \
+         [ -f "$pidfile" ] && [ ! -L "$pidfile" ] && [ -O "$pidfile" ]; then
+        for pid in $(/usr/bin/awk '/^[[:space:]]*[0-9]+[[:space:]]*$/ { gsub(/[[:space:]]/, ""); print }' "$pidfile" 2>/dev/null); do
+          terminate_pid "$pid" "session:$session"
+        done
+        if [ "$dry_run" -eq 0 ]; then
+          /bin/rm -f "$pidfile" >/dev/null 2>&1 || true
+        fi
+      fi
+    fi
+
+    for pid in $(/bin/ps -u "$uid" -o pid=,ppid=,command= 2>/dev/null | \
+      /usr/bin/awk '$2 == 1 && /Google Chrome for Testing|chrome-headless-shell|@playwright\/mcp|playwright\/driver/ { print $1 }'); do
+      terminate_pid "$pid" "orphan"
+    done
+
+    exit 0
+  '';
 in
 
 {
@@ -305,11 +384,12 @@ in
     npxShim   # npx for GUI/extension processes; dispatches to mise's Node
     phpShim   # php for GUI/MCP/non-interactive processes; loads .envrc via direnv
     # agent tooling
-    treehouse    # isolated git worktrees so parallel jobs can't collide
-    no-mistakes  # review-and-test gate for PR work
-    pi           # terminal coding agent; flake pins the upstream release
-    strixWrapped # AI pentest agent; normalizes its settings before every run
-    strixGo      # strix wrapper that mints a fresh OpenCode Go session per scan
+    treehouse        # isolated git worktrees so parallel jobs can't collide
+    no-mistakes      # review-and-test gate for PR work
+    pi               # terminal coding agent; flake pins the upstream release
+    strixWrapped     # AI pentest agent; normalizes its settings before every run
+    strixGo          # strix wrapper that mints a fresh OpenCode Go session per scan
+    agentReapOrphans # reaps orphaned headless Chrome/MCP and temp agent procs
     # Flutter/Dart development. `flutter` bundles a matching Dart SDK, so it
     # provides both `flutter` and `dart`; do not also add `dart` here or the two
     # packages collide on bin/dart in the profile.
@@ -457,6 +537,10 @@ in
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.config/kilo/tui.json";
   home.file.".config/kilo/tui-plugins".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.config/kilo/tui-plugins";
+  # Server plugins under ~/.config/kilo/plugins are auto-discovered by Kilo CLI
+  # (do not also list them in kilo.jsonc's "plugin" array or they load twice).
+  home.file.".config/kilo/plugins".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.config/kilo/plugins";
   home.file.".claude/settings.json".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.claude/settings.json";
 

@@ -4,7 +4,7 @@ mode: subagent
 hidden: true
 color: "#7C3AED"
 model: deepseek/deepseek-flash
-variant: max
+variant: high
 permission:
   edit: deny
   write: deny
@@ -58,7 +58,7 @@ Analyze the codebase architecture, schemas, dependencies, and constraints before
 2. Inspect `<available_skills>` in your system prompt and any `SKILLS` named in the task header. Skip `skill` calls if `SKILLS: none` or no domain skill matches; otherwise load matching skills (`skill`) and read only relevant `references/*.md` or `rules/*.md` files.
 3. Batch parallel read-only lookups (`read`, `grep`, `glob`, `semantic_search`, and read-only framework doc MCPs when configured) across manifests (`package.json`, `composer.json`, `flake.nix`, etc.), database schemas/migrations, target modules, type definitions, and existing callers/tests, using line-ranged `read` (`offset`/`limit`) on large files.
 4. Evaluate material architectural options: if multiple valid design choices exist with meaningful trade-offs, summarize 2-3 concise options and recommend one; if one approach clearly fits best, state why cleanly.
-5. Define exact module boundaries and interface contracts (`CONTRACTS`), cohesive vertical slices (`SLICES`) mapped to Delegator agents (`implementor`, matching `test-*`, `reviewer`, `qa-verifier`), database/migration/rollback/indexing/authz impacts (`MIGRATION_RISK`), and testable `INVARIANTS` (oracles for `implementor`, `test-*`, `reviewer`, and `qa-verifier`).
+5. Define exact module boundaries and interface contracts (`CONTRACTS`), cohesive vertical slices (`SLICES`) mapped to Delegator agents (`implementor` owns production code + co-located unit tests; only assign `test-*` slices for dedicated test-only coverage backfills; finish with `reviewer`/`qa-verifier`), database/migration/rollback/indexing/authz impacts (`MIGRATION_RISK`), and testable `INVARIANTS` (oracles for `implementor`, `test-*`, `reviewer`, and `qa-verifier`).
 6. Emit the `DESIGN` report below within budget.
 
 ## Report budget
@@ -73,7 +73,7 @@ SUMMARY: At most 2 sentences stating the recommended architectural approach.
 SKILLS: Loaded skill names via the skill tool, or "None (checked <available_skills>)".
 OPTIONS: At most 3 concise options with trade-offs and recommended pick (or "Single clear path.").
 CONTRACTS: At most 8 bullets, `path:line` or new path - exported symbols, API/schema signatures, or boundary changes. No full code.
-SLICES: At most 6 vertical slices in execution order (e.g., `S1 (implementor): ...`, `S2 (test-laravel): ...`, `S3 (reviewer/qa-verifier): ...`).
+SLICES: At most 6 vertical slices in execution order (e.g., `S1 (implementor): code + unit tests ...`, `S2 (reviewer/qa-verifier): ...`; use `test-*` only for dedicated test backfills).
 INVARIANTS: At most 5 behavioral/security/data oracles for implementor, test-*, reviewer, and qa-verifier.
 MIGRATION_RISK: Schema/data/rollback/indexing/authz impacts, or "None."
 DECISIONS: At most 5 bullets.

@@ -89,7 +89,14 @@ the installed binary (`~/.gemini/antigravity-cli/builtin/`).
   specialists keep their `hidden: true` setting so they do not appear as top-level
   choices, matching the Kilo behaviour.
 - `implementor` and all four `test-*` specialists use a single-purpose `IMPLEMENT`
-  report profile; `INVESTIGATE` lives on `researcher` (and `explore`), `DESIGN`
-  lives on `architect`, `REVIEW` (`CODE_REVIEW` / `TEST_REVIEW`) lives on
-  `reviewer` (and `explore` via Delegator's pasted contract), and `QA_REVIEW`
-  (`REPRO` / `CERTIFY`) lives on `qa-verifier`.
+  report profile (`implementor` owns co-located behavioral unit tests and
+  `mcp(playwright/*)` repro/self-checks on normal features and bug fixes, matching
+  Kilo `implementor`'s `"playwright_*": allow`, while `test-*` are on-demand
+  specialists for dedicated test-writing / coverage-backfill tasks);
+  `INVESTIGATE` lives on `researcher` (and `explore`), `DESIGN` lives on
+  `architect`, `REVIEW` (`CODE_REVIEW` / `TEST_REVIEW`) lives on `reviewer` (and
+  `explore` via Delegator's pasted contract), and `QA_REVIEW` (`REPRO` /
+  `CERTIFY`) lives on `qa-verifier`.
+- `implementor`, `qa-verifier`, and `researcher` mirror the background-process
+  and `mcp(playwright/*)` browser-close exit rules so no dev servers, watchers,
+  or browser sessions remain open across any exit path.

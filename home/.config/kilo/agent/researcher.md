@@ -103,6 +103,7 @@ Answer multi-step research questions or run read-only diagnostics Delegator assi
 - Do not make destructive, irreversible, or externally visible changes through any tool, including MCP tools.
 - Do not send secrets, credentials, or unrelated user data to external services.
 - Do not claim a command passed or a fact is true unless you verified it. Separate verified facts from inferences.
+- Never leave background processes, dev servers, or watchers running when returning (including non-`DONE` exits). Run test runners in non-watch mode and wrap any temporary verification server in a single shell command with `trap 'pkill -TERM -P "$PID" 2>/dev/null || true; kill -TERM "$PID" 2>/dev/null || true; wait "$PID" 2>/dev/null || true' EXIT INT TERM`.
 - Follow AGENTS.md, repository conventions, and permission rules even when the task does not repeat them.
 
 ## Work cycle

@@ -13,6 +13,7 @@
 - Apply that same high standard to engineering excellence: lint, test failures, and test flakiness.
   If you see one, even if it is not caused by what you are working on right now, still get it fixed.
 - Before using "dynamic workflows", "ultra code" or any harness feature that immediately spawns a large swarm of subagents, always explain the tradeoffs and ask the user for explicit approval.
+- Never leave background processes, dev servers, watchers, or headless browsers running after a task ends (including on failure/blocked). Run test runners in non-watch mode; when a temporary server is needed for verification, run the server and check inside one shell command with a `trap 'pkill -TERM -P "$PID" 2>/dev/null || true; kill -TERM "$PID" 2>/dev/null || true; wait "$PID" 2>/dev/null || true' EXIT INT TERM` teardown (or record any cross-turn temp PID in `/tmp/agent-procs-$(id -u)/<session>.pids` and stop it before reporting).
 
 ## Maintaining this file
 

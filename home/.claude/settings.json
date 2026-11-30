@@ -26,6 +26,18 @@
           }
         ]
       }
+    ],
+    "SessionEnd": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v agent-reap-orphans >/dev/null 2>&1 && agent-reap-orphans || true",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }

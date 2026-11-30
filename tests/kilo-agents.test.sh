@@ -125,15 +125,11 @@ test_kilo_frontmatter_and_permissions() {
       assert_fm_matches "$fm" '^model:[[:space:]]+deepseek/deepseek-flash[[:space:]]*$' \
         "Kilo $stem.md must pin model: deepseek/deepseek-flash"
       case "$stem" in
-        architect|reviewer)
-          assert_fm_matches "$fm" '^variant:[[:space:]]+max[[:space:]]*$' \
-            "Kilo $stem.md must pin variant: max"
-          ;;
-        implementor|researcher|test-laravel|test-js-ts|test-react-nextjs|test-vue-nuxt)
+        architect|implementor|reviewer|test-laravel|test-js-ts|test-react-nextjs|test-vue-nuxt)
           assert_fm_matches "$fm" '^variant:[[:space:]]+high[[:space:]]*$' \
             "Kilo $stem.md must pin variant: high"
           ;;
-        qa-verifier)
+        researcher|qa-verifier)
           assert_fm_matches "$fm" '^variant:[[:space:]]+low[[:space:]]*$' \
             "Kilo $stem.md must pin variant: low"
           ;;
@@ -190,8 +186,8 @@ test_kilo_frontmatter_and_permissions() {
               "Kilo implementor.md must deny rea_*"
             assert_fm_literal "$fm" '"github_*": deny' \
               "Kilo implementor.md must deny github_*"
-            assert_fm_literal "$fm" '"playwright_*": deny' \
-              "Kilo implementor.md must deny playwright_*"
+            assert_fm_literal "$fm" '"playwright_*": allow' \
+              "Kilo implementor.md must allow playwright_*"
           fi
           ;;
         *)

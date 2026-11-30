@@ -360,9 +360,9 @@
   },
   "small_model": "kilo/xiaomi/mimo-v2.6-flash",
   "model": "kilo/deepseek/deepseek-v4.1-flash-1017",
-  "agents": {
+  "agent": {
     "orchestrator": {
-      "disabled": true
+      "disable": true
     },
     "explore": {
       // Top-level permission rules merge after built-in explore's "*": "deny",
@@ -399,7 +399,8 @@
   "mcp": {
     "servers": {
       "github": {
-        "disabled": true,
+        // Flip to true when remote GitHub MCP reads are needed.
+        "enabled": false,
         "type": "local",
         "command": [
           "npx",
@@ -422,7 +423,7 @@
       },
       "rea": {
         // Flip to true for reverse-engineering sessions.
-        "disabled": false,
+        "enabled": false,
         "type": "local",
         "command": [
           "npx",
