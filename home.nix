@@ -21,6 +21,16 @@ let
     xdebug.client_port = 9003
     xdebug.idekey = VSCODE
   '';
+  # PCOV settings installed into every Homebrew PHP keg (see
+  # configuration.nix). Kept in its own file and named without "pcov" so the
+  # tap formula's *pcov*.ini rewrite on install/upgrade does not clobber it.
+  # Disabled by default so normal PHP runs and VS Code Xdebug pay zero
+  # overhead; coverage runs opt in via `XDEBUG_MODE=off php -d pcov.enabled=1`.
+  phpPcovIni = pkgs.writeText "php-coverage.ini" ''
+    [pcov]
+    pcov.enabled = 0
+    pcov.exclude = "~vendor~"
+  '';
   safeChainHook = "${brewPrefix}/opt/safe-chain/libexec/lib/node_modules/@aikidosec/safe-chain/src/shell-integration/startup-scripts/init-posix.sh";
   # mise owns Node version management (see programs.mise below). Non-interactive
   # shells do not source .zshrc, so expose mise's shims dir from .zshenv
@@ -371,6 +381,13 @@ in
     for confDir in ${brewPrefix}/etc/php/*/conf.d; do
       [ -d "$confDir" ] || continue
       install -m 0644 ${phpXdebugIni} "$confDir/99-php-debug.ini"
+    done
+  '';
+  # PCOV tuning for every installed Homebrew PHP keg (mirrors phpXdebug above).
+  home.activation.phpPcov = config.lib.dag.entryAfter [ "writeBoundary" ] ''
+    for confDir in ${brewPrefix}/etc/php/*/conf.d; do
+      [ -d "$confDir" ] || continue
+      install -m 0644 ${phpPcovIni} "$confDir/99-php-coverage.ini"
     done
   '';
 

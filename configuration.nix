@@ -79,6 +79,12 @@
       "shivammathur/extensions/xdebug@8.3"
       "shivammathur/extensions/xdebug@8.4"
       "shivammathur/extensions/xdebug@8.5"
+      # PCOV follows the same per-version pairing for fast PHPUnit/Pest code
+      # coverage without Xdebug overhead. Disabled by default in home.nix and
+      # toggled per-run via `-d pcov.enabled=1`.
+      "shivammathur/extensions/pcov@8.3"
+      "shivammathur/extensions/pcov@8.4"
+      "shivammathur/extensions/pcov@8.5"
       "ripgrep"
       "railway"
       "speedtest"
