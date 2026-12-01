@@ -25,6 +25,11 @@
     finder.CreateDesktop = false;          # clean desktop
     trackpad.Clicking = true;              # tap to click
   };
+  # Installs the tailscale/tailscaled CLI plus a root launchd daemon,
+  # replacing `brew install --formula tailscale` + `sudo brew services start
+  # tailscale`. `sudo tailscale up` is still a one-time manual step after rebuild.
+  services.tailscale.enable = true;
+
   nix-homebrew = {
     enable = true;
     autoMigrate = true;
