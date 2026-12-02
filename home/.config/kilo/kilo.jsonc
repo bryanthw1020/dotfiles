@@ -349,14 +349,17 @@
     "network": "allow"
   },
   "indexing": {
-    "provider": "kilo",
+    "enabled": true,
+    "provider": "ollama",
+    "model": "nomic-embed-text",
+    "dimension": 768,
     "vectorStore": "qdrant",
-    "model": "mistralai/mistral-embed-2312",
-    "qdrant": {
-      "url": "http://localhost:6333",
-      "apiKey": "{file:~/.config/kilo/secrets/qdrant-api-key}"
+    "ollama": {
+      "baseUrl": "http://127.0.0.1:11434"
     },
-    "enabled": true
+    "qdrant": {
+      "url": "http://localhost:6333"
+    }
   },
   "small_model": "kilo/xiaomi/mimo-v2.6-flash",
   "model": "kilo/deepseek/deepseek-v4.1-flash-1017",
@@ -445,5 +448,8 @@
   "retention": {
     "enabled": true,
     "maxAgeDays": 30
+  },
+  "experimental": {
+    "openTelemetry": false,
   }
 }

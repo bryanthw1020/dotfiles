@@ -514,6 +514,15 @@ in
     };
   };
 
+  # Local embedding backend for Kilo codebase indexing. nixpkgs ships a
+  # prebuilt aarch64-darwin binary, so it is managed here rather than via a
+  # Homebrew formula (which `brew cleanup = "zap"` would remove anyway).
+  services.ollama = {
+    enable = true;
+    host = "127.0.0.1";
+    port = 11434;
+  };
+
   # Stable single-binary shim dir so long-lived processes (VS Code, MCP hosts)
   # keep resolving the current php shim across rebuilds.
   home.file.".local/share/php-shims/php".source = "${phpShim}/bin/php";
