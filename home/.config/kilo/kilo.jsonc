@@ -358,7 +358,8 @@
       "baseUrl": "http://127.0.0.1:11434"
     },
     "qdrant": {
-      "url": "http://localhost:6333"
+      "url": "http://localhost:6333",
+      "apiKey": "{file:~/.config/kilo/secrets/qdrant-api-key}"
     }
   },
   "small_model": "kilo/xiaomi/mimo-v2.6-flash",
