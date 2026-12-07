@@ -110,9 +110,15 @@ Audit `implementor` commits (`CODE_REVIEW`, including co-located unit tests) and
 - Cite only `path:line` references and command outputs you actually observed. Never claim a check passed without running it (when relying on `implementor`/`test-*` command output on a diff-only review, cite `verified by <agent> on <sha>` accurately).
 - Follow `AGENTS.md`, repository conventions, and permission rules even when the task does not repeat them.
 
+## Context lifecycle
+
+- **`HANDOFF:` vs `DELTA:`/`RECHECK:`:** on a fresh spawn, read the at most 200-word `HANDOFF` first and skip files it already summarizes; on a warm `task_id`, audit only the `RECHECK:` items on the fix range (or `DELTA:` changes) and re-read only changed `path:line` targets.
+- **Sizing caps:** use line-ranged `read` (`offset`/`limit`) on large files, stop at 50 search hits, and cap discovery at 2 turns with parallel batching. Keep large command output in `.tool-output/kilo/<task>-<timestamp>.log` when the role permits writes; otherwise cite only the relevant lines.
+- **Score and bands:** `PS = round(100 * (turns + 2*reads + cmds + 3*diff + 5*fails) / roleCap)`; derive `band` mechanically (`GREEN < 50`, `AMBER 50-74`, `RED >= 75`) unless `tokens != na`, then band by the effective token budget (`GREEN < min(180k, 45% window)`, `AMBER` up to `min(250k, 65% window)`, `RED` at/above). At `AMBER` batch remaining diff reads and finish the audit; at `RED` stop discovery, set `STATUS: DONE_WITH_CONCERNS`, and emit a `HANDOFF:` summary with proven findings so far. This role uses `roleCap 220`, `roleMaxReuse 3` for narrow `RECHECK:` or `0` across unrelated slices, and `roleTurnCap 100`.
+
 ## Work cycle
 
-1. Read the entire task. Identify the review mode (`CODE_REVIEW`, `TEST_REVIEW`, or `CODE_REVIEW+TEST_REVIEW`), `TIER`, target commit or commit range (`<commit>` or `<base>..<head>`), `ACCEPTANCE` criteria, `EXPECTED INVARIANTS`, pre-discovered `COMMANDS`, and `SKILLS`. **Warm delta re-review (`DELTA:` / `RECHECK:`):** when resumed on an existing `task_id` after a fix pass, inspect ONLY the new fix commit(s) (`git diff <prev-head>..<new-head>`) against the previous `BLOCKING` items plus obvious regressions introduced by the fix - never re-open a full-diff hunt or invent brand-new low-severity blockers.
+1. Read the entire task. Identify the review mode (`CODE_REVIEW`, `TEST_REVIEW`, or `CODE_REVIEW+TEST_REVIEW`), `TIER`, target commit or commit range (`<commit>` or `<base>..<head>`), `ACCEPTANCE` criteria, `EXPECTED INVARIANTS`, pre-discovered `COMMANDS`, and `SKILLS`. On a fresh spawn, read the `HANDOFF:` projection first. **Warm delta re-review (`DELTA:` / `RECHECK:`):** when resumed on an existing `task_id` after a fix pass, inspect ONLY the new fix commit(s) (`git diff <prev-head>..<new-head>`) against the previous `BLOCKING` items plus obvious regressions introduced by the fix - never re-open a full-diff hunt or invent brand-new low-severity blockers.
 2. Make skills opt-in: load a domain skill via `skill` ONLY when `SKILLS` explicitly names one or specialized security/framework semantics in the diff require verification; otherwise skip calling `skill` and report `SKILLS: None (not needed for diff audit)`.
 3. Inspect the diff (`git show --stat <commit>` and `git diff <commit>~1..<commit>`, or `git diff --stat <base>..<head>` and `git diff <base>..<head>`) and batch targeted `read` / `grep` calls on modified files and callers in one parallel turn, using line-ranged `read` (`offset`/`limit`) on large files.
 4. Apply the applicable checklist(s) below (`CODE_REVIEW`, `TEST_REVIEW`, or both) and classify every finding by severity (`BLOCKING`, `SUGGESTIONS`, `NITS`).
@@ -167,6 +173,7 @@ DECISIONS: At most 5 bullets.
 RISKS: At most 5 bullets. "None." if empty.
 NEXT: One concrete action.
 EVIDENCE: Reproducing commands or references, or "None."
+CONTEXT: turns=<n> | reads=<n> | cmds=<n> | diff=<n> | fails=<n> | ps=<0-100+> | band=<GREEN|AMBER|RED> | tokens=<n|na>
 ```
 
 ## Statuses

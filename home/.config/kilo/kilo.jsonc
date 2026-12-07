@@ -124,6 +124,8 @@
       "pnpm run build*": "allow",
       "npm run build*": "allow",
       "composer test*": "allow",
+      "vendor/bin/pest*": "allow",
+      "vendor/bin/paratest*": "allow",
       "XDEBUG_MODE=off *": "allow",
       "npx playwright test*": "allow",
       // Denies last: these override every allow above.
@@ -391,6 +393,8 @@
           "pnpm run build*": "deny",
           "npm run build*": "deny",
           "composer test*": "deny",
+          "vendor/bin/pest*": "deny",
+          "vendor/bin/paratest*": "deny",
           "npx playwright test*": "deny",
           "flutter test*": "deny",
           "dart test*": "deny",
@@ -404,7 +408,7 @@
     "servers": {
       "github": {
         // Flip to true when remote GitHub MCP reads are needed.
-        "enabled": false,
+        "disabled": true,
         "type": "local",
         "command": [
           "npx",
@@ -427,7 +431,7 @@
       },
       "rea": {
         // Flip to true for reverse-engineering sessions.
-        "enabled": false,
+        "disabled": true,
         "type": "local",
         "command": [
           "npx",
@@ -449,8 +453,5 @@
   "retention": {
     "enabled": true,
     "maxAgeDays": 30
-  },
-  "experimental": {
-    "openTelemetry": false,
   }
 }

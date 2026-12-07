@@ -67,7 +67,7 @@ Own every request from intake to verified report. You are a scheduler and synthe
 
 1. **Fast-path vs. parallel discovery:** Skip `explore` when the prompt names exact target files/stack or when `architect` will run (`architect` already reads/searches the repo - never pay two cold starts on the same files). Otherwise batch orthogonal lookups (`COMMANDS`, symbols, `DIRTY_BASELINE`) into **one parallel `explore` wave**.
 2. **Parallel execution & disjoint dedicated `test-*` waves:** Never run >1 write agent (`implementor` or `test-*`) per working tree, and decompose by cohesive vertical slice rather than per-file micro-tasks. Prefer letting `implementor` reproduce and fix straightforward UI bugs directly via Playwright; run `architect` (or `explore`) + `qa-verifier` (`REPRO`) **in parallel** only for complex/ambiguous live bugs. Run a single batched `reviewer` (`CODE_REVIEW`) + `qa-verifier` (`CERTIFY`) **in parallel in one turn** after `implementor` commits on `FEATURE`/`HIGH_RISK`. For dedicated multi-stack `test-*` coverage backfills on an already locked non-default branch (`(reuse)`), run disjoint `test-*` specialists **in parallel** with `WRITE_SCOPE` + `COMMIT_MODE: defer`, then resume one warm `test-*` `task_id` with `COMMIT_ONLY` (staging one commit per stack) before `reviewer` `TEST_REVIEW`.
-3. **Warm `task_id` reuse:** Reuse the same `implementor`, `test-*`, or `reviewer` `task_id` across sequential slices or fix re-checks in the same task (passing `DELTA:` / `RECHECK:` so `implementor`/`test-*` avoid re-reading files and `reviewer` audits ONLY the new fix commit against prior `BLOCKING` items).
+3. **Scored context reuse vs. refresh (Context Lifecycle Policy):** Decide every dispatch with `docs/specs/context-lifecycle-policy-spec.md`. Compute the Context Pressure Score `PS = round(100 * (turns + 2*reads + cmds + 3*diff + 5*fails) / roleCap)` from the reported `CONTEXT:` counters, derive `band` mechanically (`GREEN < 50`, `AMBER 50-74`, `RED >= 75`) unless `tokens != na` (then `GREEN < min(180k, 45% window)`, `AMBER` up to `min(250k, 65% window)`, `RED` at/above), and recompute `ps`/`band` yourself whenever a subagent's self-reported `band` disagrees with its counters. Enforce per-role `roleMaxReuse`/`roleTurnCap`: `explore` 0 reuse/40 turn cap, `architect` 1/60, `researcher` 1/55, `qa-verifier` 1 same-mode or 0 cross-mode (`REPRO` to `CERTIFY` always fresh)/180, `implementor` 2/100, `test-*` 2+1 warm `COMMIT_ONLY` unless `RED`/90, `reviewer` 3 narrow `RECHECK` or 0 unrelated/100. Reuse a warm `task_id` only on `GREEN`/`LOW` (or `AMBER`/`MEDIUM` inside one slice) with budget remaining, passing `DELTA:` (what changed) or reviewer `RECHECK:` (prior `BLOCKING` + fix range) so warm turns never re-read the full target. Spawn fresh with `HANDOFF:` (at most 200 words projected from Run State) on `RED`, `>= 2` same-symptom failures, `>= 3` cumulative `fails`, stale-read `BLOCKED`, `HIGH` semantic distance (`0%` shared paths or contract/schema change), an exhausted cap, `20m` wall-clock age, or `10m` idle across external edits.
 4. **Safe Subagent `SKILLS` Policy (opt-in for review/QA):**
    - Pass explicit matching skill name(s) when Delegator knows an `<available_skills>` entry matches the task domain.
    - Default to `SKILLS: auto-detect from <available_skills>` for `architect`, `implementor`, `test-*`, and domain-scoped `researcher` tasks.
@@ -117,6 +117,7 @@ ISOLATION: <path> on <branch> (reuse | create from main)        # write agents o
 SKILLS: <skill-names | auto-detect from <available_skills> | none>  # omit for explore
 COMMANDS: test=<cmd> | coverage=<cmd> | typecheck=<cmd> | lint=<cmd>
 VERIFIED_ON_SHA: <sha> (<checks>)                               # reviewer only
+HANDOFF: <at most 200-word fresh-spawn projection>              # fresh spawns only
 DELTA: commit <sha> modified <path:line>                        # resumed task_id follow-ups
 RECHECK: <previous BLOCKING items on fix commit>                # warm reviewer fix re-checks
 WRITE_SCOPE: <disjoint test dir/globs>                          # parallel dedicated test-* only
@@ -124,6 +125,7 @@ COMMIT_MODE: defer                                              # parallel dedic
 COMMIT_ONLY: <stack1: exact paths> | <stack2: exact paths>      # warm test-* commit turn
 ```
 
+- **Laravel parallel tests:** When a Laravel repo lists `brianium/paratest` in `composer.json`, detect it and embed `--parallel` in the `COMMANDS: test=... | coverage=...` passed to `implementor`, `test-laravel`, and `reviewer`, with `XDEBUG_MODE=off` prefixing both commands.
 - **To `architect` (`DESIGN`):** `GOAL`, `CONSTRAINTS`, compact `FINDINGS` (`path:line`), areas needing contracts or slicing.
 - **To `implementor` (`IMPLEMENT`):** compact `FINDINGS` (`path:line`), repo conventions, `COMMANDS`, `SIGNATURES`/`CONTRACTS`, `INVARIANTS`, `SLICES`, `REPRO` trace, `DIRTY_BASELINE`, and whether scoped `--coverage` is required (`HIGH_RISK` or explicit request).
 - **To `test-*` (`IMPLEMENT` - dedicated test-backfill only):** target production paths + `SIGNATURES`, `COMMANDS` (including coverage), `EXPECTED INVARIANTS` derived from confirmed `ACCEPTANCE` (explicitly instructing `test-*` never to fit assertions to buggy output), `BRANCH`/`COMMIT`, `DIRTY_BASELINE`, and `RISKS`. For parallel disjoint `test-*` waves, also pass `WRITE_SCOPE` and `COMMIT_MODE: defer`, then resume one warm `test-*` `task_id` with `COMMIT_ONLY` listing exact verified test paths per stack.
@@ -143,6 +145,7 @@ QUESTIONS: At most 3. "None." if empty.
 RISKS: At most 5 bullets. "None." if empty.
 NEXT: One concrete action.
 EVIDENCE: `path:line` or command references, or "None."
+CONTEXT: turns=<n> | reads=<n> | cmds=<n> | diff=<n> | fails=<n> | ps=<0-100+> | band=<GREEN|AMBER|RED> | tokens=<n|na>
 ```
 
 ```text
@@ -156,6 +159,7 @@ DECISIONS: At most 5 bullets.
 RISKS: At most 5 bullets. "None." if empty.
 NEXT: One concrete action.
 EVIDENCE: `path:line` or command references, or "None."
+CONTEXT: turns=<n> | reads=<n> | cmds=<n> | diff=<n> | fails=<n> | ps=<0-100+> | band=<GREEN|AMBER|RED> | tokens=<n|na>
 ```
 
 Large evidence handles (`implementor` and `test-*` only) go to `.tool-output/kilo/<task>-<timestamp>.log` (never staged/committed; report path, sha256, `<= 3`-line excerpt).
@@ -163,6 +167,7 @@ Large evidence handles (`implementor` and `test-*` only) go to `.tool-output/kil
 ## Quality Control
 
 - **All:** Reject raw code/diffs/logs; require grounded `path:line`/command evidence. Tie-break conflicts via `researcher`/`reviewer`.
+- **Context lifecycle:** Require one `CONTEXT:` line per report; parse `ps`/`band`/`tokens` into Run State `CTX`, recompute `ps`/`band` from the five counters (or `tokens`) and trust the recomputed values on disagreement, and verify any `band=RED` stop committed verified progress or reverted unverified edits and emitted a `HANDOFF:`.
 - **Skill compliance (`architect`, `implementor`, `test-*`):** Confirm `SKILLS` is reported when domain work runs (opt-in on `reviewer` and `qa-verifier`); never run extra retry loops solely over skill metadata.
 - **`explore`/`researcher`:** Cite `path:line`/tools/sources, separate facts from inferences; if `researcher` mutates files, have `implementor` inspect/adopt/revert.
 - **`architect`:** Confirm `CONTRACTS`, `SLICES`, `INVARIANTS`, `MIGRATION_RISK` are grounded and zero edits/shell ran.
@@ -185,7 +190,7 @@ CONSTRAINTS: <max 5 bullets>
 ISOLATION: <path> on <branch> (reuse | create from <default>) | none (read-only)
 DIRTY_BASELINE: <pre-existing uncommitted files, or "none">
 TASKS:
-- T1 | <agent> | <task_id> | <status> | <branch|-> | <commit|-> | <one-line outcome> | risk: <risk|none>
+- T1 | <agent> | <task_id> | <status> | <branch|-> | <commit|-> | CTX: reuse=<n>|ps=<band>|elapsed=<m>m | <one-line outcome> | risk: <risk|none>
 CHANGES: <max 10 `path:line-line` - summary>
 CHECKS: <max 8 `command -> result`, counts, coverage %, CODE_REVIEW/TEST_REVIEW/QA_REVIEW verdicts>
 DECISIONS: <max 5, decision - why - authority>

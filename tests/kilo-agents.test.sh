@@ -5,6 +5,7 @@
 # - Kilo frontmatter syntax, descriptions, hex colors, primary/subagent modes,
 #   model pinning, and permission containment invariants;
 # - 1-to-1 sync between Kilo agent files and delegator permission.task allowlist;
+# - Context Lifecycle Policy spec, HANDOFF/CONTEXT contracts, and role reuse caps;
 # - Antigravity mirror filename parity, valid tool allowlists, and role containment;
 # - Global hygiene (zero em dashes in agent/spec files) and home.nix symlink wiring.
 set -euo pipefail
@@ -17,6 +18,7 @@ KILO_JSONC="$ROOT/home/.config/kilo/kilo.jsonc"
 AGY_DIR="$ROOT/home/.gemini/config/agents"
 AGY_NOTES="$ROOT/home/.gemini/ANTIGRAVITY-AGENT-NOTES.md"
 SPEC_DOC="$ROOT/docs/specs/delegator-implementor-agents-spec.md"
+CTX_SPEC="$ROOT/docs/specs/context-lifecycle-policy-spec.md"
 HOME_NIX="$ROOT/home.nix"
 
 has_valid_frontmatter_fences() {
@@ -78,6 +80,14 @@ assert_fm_literal() {
   printf '%s\n' "$fm" | grep -Fq -- "$literal" || fail "$message"
 }
 
+assert_mcp_disabled() {
+  local block=$1 server=$2
+  case "$block" in
+    *'"enabled": false'*|*'"disabled": true'*) : ;;
+    *) fail "kilo.jsonc mcp.servers.$server must default to disabled (enabled: false or disabled: true)" ;;
+  esac
+}
+
 test_kilo_frontmatter_and_permissions() {
   local file stem fm denied_tool
   local count=0
@@ -125,11 +135,11 @@ test_kilo_frontmatter_and_permissions() {
       assert_fm_matches "$fm" '^model:[[:space:]]+deepseek/deepseek-flash[[:space:]]*$' \
         "Kilo $stem.md must pin model: deepseek/deepseek-flash"
       case "$stem" in
-        architect|implementor|reviewer|test-laravel|test-js-ts|test-react-nextjs|test-vue-nuxt)
+        architect|implementor|researcher|reviewer|test-laravel|test-js-ts|test-react-nextjs|test-vue-nuxt)
           assert_fm_matches "$fm" '^variant:[[:space:]]+high[[:space:]]*$' \
             "Kilo $stem.md must pin variant: high"
           ;;
-        researcher|qa-verifier)
+        qa-verifier)
           assert_fm_matches "$fm" '^variant:[[:space:]]+low[[:space:]]*$' \
             "Kilo $stem.md must pin variant: low"
           ;;
@@ -241,6 +251,11 @@ test_kilo_jsonc_and_mcp_optimization() {
       "kilo.jsonc must allowlist bare command \"$cmd\""
   done
 
+  for cmd in "vendor/bin/pest*" "vendor/bin/paratest*"; do
+    assert_contains "$kilo_jsonc" "\"$cmd\": \"allow\"" \
+      "kilo.jsonc must allowlist Laravel test command \"$cmd\""
+  done
+
   assert_contains "$kilo_jsonc" '"agent": {' \
     "kilo.jsonc must use V1 singular agent key so Kilo preserves variant"
 
@@ -265,7 +280,9 @@ test_kilo_jsonc_and_mcp_optimization() {
     '"playwright_*": "deny"' \
     '"github_*": "deny"' \
     '"php artisan *": "deny"' \
-    '"XDEBUG_MODE=off *": "deny"'
+    '"XDEBUG_MODE=off *": "deny"' \
+    '"vendor/bin/pest*": "deny"' \
+    '"vendor/bin/paratest*": "deny"'
   do
     assert_contains "$explore_block" "$deny_rule" \
       "kilo.jsonc agent.explore must enforce $deny_rule"
@@ -273,13 +290,11 @@ test_kilo_jsonc_and_mcp_optimization() {
 
   github_block=$(extract_jsonc_block "github" "$KILO_JSONC")
   [ -n "$github_block" ] || fail "kilo.jsonc missing mcp.servers.github block"
-  assert_contains "$github_block" '"enabled": false' \
-    "kilo.jsonc mcp.servers.github must default to enabled: false"
+  assert_mcp_disabled "$github_block" "github"
 
   rea_block=$(extract_jsonc_block "rea" "$KILO_JSONC")
   [ -n "$rea_block" ] || fail "kilo.jsonc missing mcp.servers.rea block"
-  assert_contains "$rea_block" '"enabled": false' \
-    "kilo.jsonc mcp.servers.rea must default to enabled: false"
+  assert_mcp_disabled "$rea_block" "rea"
 
   kilo_lines=$(wc -l < "$KILO_DIR/delegator.md" | tr -d ' ')
   agy_lines=$(wc -l < "$AGY_DIR/delegator.md" | tr -d ' ')
@@ -307,6 +322,158 @@ test_kilo_jsonc_and_mcp_optimization() {
     || fail "Kilo delegator.md missing todowrite lifecycle rules"
 
   pass "kilo.jsonc bare allows, MCP disables, and delegator budgets/guardrails ($kilo_lines/$agy_lines <= 320) verified"
+}
+
+test_laravel_parallel_contracts() {
+  local implementor test_laravel delegator home_nix marker
+  implementor=$(cat "$KILO_DIR/implementor.md")
+  test_laravel=$(cat "$KILO_DIR/test-laravel.md")
+  delegator=$(cat "$KILO_DIR/delegator.md")
+  home_nix=$(cat "$HOME_NIX")
+
+  assert_contains "$home_nix" 'pcov.enabled = 1' \
+    "home.nix must enable pcov.enabled = 1 so ParaTest workers inherit PCOV"
+
+  for marker in \
+    'brianium/paratest' \
+    '--parallel' \
+    'single-file inner-loop runs serial' \
+    'XDEBUG_MODE=off php artisan test --parallel --coverage' \
+    'pcov.enabled = 1' \
+    'pcov.enabled = 0'
+  do
+    assert_contains "$implementor" "$marker" \
+      "Kilo implementor.md must document Laravel parallel/PCOV marker $marker"
+  done
+
+  for marker in \
+    'brianium/paratest' \
+    '--parallel' \
+    'single-file inner-loop runs serial' \
+    'XDEBUG_MODE=off php artisan test --parallel --coverage' \
+    'XDEBUG_MODE=off vendor/bin/pest --parallel --coverage' \
+    'pcov.enabled = 1' \
+    'pcov.enabled = 0' \
+    '--passthru-php' \
+    '"vendor/bin/paratest*": allow' \
+    '"php -d pcov.enabled=1 vendor/bin/paratest*": allow' \
+    '"XDEBUG_MODE=off vendor/bin/paratest*": allow'
+  do
+    assert_contains "$test_laravel" "$marker" \
+      "Kilo test-laravel.md must document/allowlist $marker"
+  done
+
+  for marker in 'brianium/paratest' '--parallel' 'XDEBUG_MODE=off'; do
+    assert_contains "$delegator" "$marker" \
+      "Kilo delegator.md must include $marker in COMMANDS guidance"
+  done
+
+  pass "Laravel ParaTest parallel execution, native PCOV inheritance, serial inner loops, and permission allowlists verified"
+}
+
+assert_agent_lifecycle_caps() {
+  local stem=$1 role_cap=$2 turn_cap=$3 content
+  content=$(cat "$KILO_DIR/$stem.md")
+  assert_contains "$content" "roleCap $role_cap" "Kilo $stem.md roleCap must be $role_cap"
+  assert_contains "$content" "roleTurnCap $turn_cap" "Kilo $stem.md roleTurnCap must be $turn_cap"
+  assert_contains "$content" 'at most 200-word `HANDOFF`' \
+    "Kilo $stem.md must state the 200-word HANDOFF budget"
+}
+
+test_context_lifecycle_contracts() {
+  local file stem spec delegator row context_lines
+  [ -f "$CTX_SPEC" ] || fail "missing context lifecycle spec: $CTX_SPEC"
+  spec=$(cat "$CTX_SPEC")
+  delegator=$(cat "$KILO_DIR/delegator.md")
+
+  assert_contains "$spec" 'PS = round(100 * (turns + 2*reads + cmds + 3*diff + 5*fails) / roleCap)' \
+    "context spec must document the calibrated PS formula"
+  for row in \
+    '`GREEN` | `< 50`' \
+    '`AMBER` | `50-74`' \
+    '`RED` | `>= 75`' \
+    'min(180000, 45% of the model window)' \
+    'min(250000, 65% of the model window)' \
+    'roleMaxReuse' \
+    'roleTurnCap' \
+    'HANDOFF:' \
+    'tokens' \
+    '## Empirical Calibration'
+  do
+    assert_contains "$spec" "$row" "context spec missing band/term marker: $row"
+  done
+  for row in \
+    '| `explore` | 100 | 0 | 40 |' \
+    '| `researcher` | 140 | 1 | 55 |' \
+    '| `architect` | 180 | 1 | 60 |' \
+    '| `test-js-ts` | 200 | 2 + 1 warm `COMMIT_ONLY` unless `RED` | 90 |' \
+    '| `test-laravel` | 200 | 2 + 1 warm `COMMIT_ONLY` unless `RED` | 90 |' \
+    '| `test-react-nextjs` | 200 | 2 + 1 warm `COMMIT_ONLY` unless `RED` | 90 |' \
+    '| `test-vue-nuxt` | 200 | 2 + 1 warm `COMMIT_ONLY` unless `RED` | 90 |' \
+    '| `implementor` | 220 | 2 | 100 |' \
+    '| `reviewer` | 220 | 3 for narrow `RECHECK:` on small diffs / 0 across unrelated slices | 100 |' \
+    '| `qa-verifier` | 360 | 1 same-mode / 0 cross-mode (`REPRO` to `CERTIFY` always fresh) | 180 |'
+  do
+    assert_contains "$spec" "$row" "context spec role matrix missing row: $row"
+  done
+
+  for row in 'HANDOFF:' 'CONTEXT:' 'roleMaxReuse' 'roleTurnCap' 'semantic distance' 'Context Pressure'; do
+    assert_contains "$delegator" "$row" "Kilo delegator.md missing context lifecycle marker: $row"
+  done
+  assert_contains "$delegator" 'PS = round(100 * (turns + 2*reads + cmds + 3*diff + 5*fails) / roleCap)' \
+    "Kilo delegator.md must document the calibrated PS formula"
+  assert_contains "$delegator" 'recompute `ps`/`band`' \
+    "Kilo delegator.md must require deterministic ps/band recomputation"
+  assert_contains "$delegator" 'CTX: reuse=<n>|ps=<band>|elapsed=<m>m' \
+    "Kilo delegator.md Run State TASKS line must record CTX reuse/ps/elapsed"
+  assert_contains "$delegator" 'explore` 0 reuse/40 turn cap' \
+    "Kilo delegator.md must record the explore reuse cap"
+  for row in \
+    '`architect` 1/60' \
+    '`researcher` 1/55' \
+    '`qa-verifier` 1 same-mode or 0 cross-mode (`REPRO` to `CERTIFY` always fresh)/180' \
+    '`implementor` 2/100' \
+    '`test-*` 2+1 warm `COMMIT_ONLY` unless `RED`/90' \
+    '`reviewer` 3 narrow `RECHECK` or 0 unrelated/100'
+  do
+    assert_contains "$delegator" "$row" "Kilo delegator.md role cap mismatch: $row"
+  done
+
+  context_lines=$(grep -Fc 'CONTEXT: turns=' "$KILO_DIR/delegator.md")
+  [ "$context_lines" -ge 2 ] \
+    || fail "Kilo delegator.md must include CONTEXT in both explore report contracts (found $context_lines)"
+
+  for file in "$KILO_DIR"/*.md; do
+    stem=$(basename "$file" .md)
+    if [ "$stem" = "delegator" ]; then
+      continue
+    fi
+    grep -Fq 'HANDOFF:' "$file" \
+      || fail "Kilo $stem.md must document HANDOFF fresh-spawn handling"
+    grep -Fq 'CONTEXT: turns=' "$file" \
+      || fail "Kilo $stem.md report profile must include the CONTEXT line"
+    grep -Fq 'roleCap ' "$file" \
+      || fail "Kilo $stem.md must document its roleCap"
+    grep -Fq 'under 60 lines and 400 words' "$file" \
+      || fail "Kilo $stem.md must retain the 60-line / 400-word report cap"
+  done
+
+  assert_agent_lifecycle_caps architect 180 60
+  assert_agent_lifecycle_caps implementor 220 100
+  assert_agent_lifecycle_caps reviewer 220 100
+  assert_agent_lifecycle_caps qa-verifier 360 180
+  assert_agent_lifecycle_caps researcher 140 55
+  assert_agent_lifecycle_caps test-js-ts 200 90
+  assert_agent_lifecycle_caps test-laravel 200 90
+  assert_agent_lifecycle_caps test-react-nextjs 200 90
+  assert_agent_lifecycle_caps test-vue-nuxt 200 90
+
+  assert_contains "$(cat "$SPEC_DOC")" '## Context Lifecycle' \
+    "architecture spec must document the Context Lifecycle section"
+  assert_contains "$(cat "$SPEC_DOC")" 'context-lifecycle-policy-spec.md' \
+    "architecture spec must link to the context lifecycle spec"
+
+  pass "Context Lifecycle Policy spec, calibrated role caps, numeric parity, HANDOFF/CONTEXT contracts, and empirical calibration verified"
 }
 
 test_delegator_task_allowlist_parity() {
@@ -409,7 +576,7 @@ test_global_hygiene_and_nix_wiring() {
   local em_dash file home_nix_content
   em_dash=$(printf '\342\200\224')
 
-  for file in "$KILO_DIR"/*.md "$AGY_DIR"/*.md "$AGY_NOTES" "$SPEC_DOC"; do
+  for file in "$KILO_DIR"/*.md "$AGY_DIR"/*.md "$AGY_NOTES" "$SPEC_DOC" "$CTX_SPEC"; do
     [ -f "$file" ] || fail "missing expected file: $file"
     if grep -Fq "$em_dash" "$file"; then
       fail "forbidden em dash found in $file"
@@ -427,6 +594,8 @@ test_global_hygiene_and_nix_wiring() {
 
 test_kilo_frontmatter_and_permissions
 test_kilo_jsonc_and_mcp_optimization
+test_laravel_parallel_contracts
+test_context_lifecycle_contracts
 test_delegator_task_allowlist_parity
 test_antigravity_mirror_parity
 test_global_hygiene_and_nix_wiring

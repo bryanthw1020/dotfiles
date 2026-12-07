@@ -92,6 +92,12 @@ Operationalize end-to-end bug reproduction and pixel-perfection UI scrutiny from
 - Never leave Playwright browser sessions or temporary processes running after finishing; close any browser you opened before reporting, including on `FAIL`, `BLOCKED`, `NEEDS_INPUT`, or `FAILED`.
 - Follow `AGENTS.md`, repository conventions, and permission rules even when the task does not repeat them.
 
+## Context lifecycle
+
+- **`HANDOFF:` vs `DELTA:`:** on a fresh spawn, read the at most 200-word `HANDOFF` first and skip files it already summarizes; on a warm `task_id`, act only on `DELTA:` and re-read only changed `path:line` targets.
+- **Sizing caps:** use line-ranged `read` (`offset`/`limit`) on large files, stop at 50 search hits, and cap discovery at 2 turns with parallel batching. Keep large Playwright output in `.tool-output/kilo/<task>-<timestamp>.log` when the role permits writes; otherwise report only route/selector/screenshot handles.
+- **Score and bands:** `PS = round(100 * (turns + 2*reads + cmds + 3*diff + 5*fails) / roleCap)`; derive `band` mechanically (`GREEN < 50`, `AMBER 50-74`, `RED >= 75`) unless `tokens != na`, then band by the effective token budget (`GREEN < min(180k, 45% window)`, `AMBER` up to `min(250k, 65% window)`, `RED` at/above). At `AMBER` batch remaining journeys and finish the certification; at `RED` close the browser, stop discovery, set `STATUS: DONE_WITH_CONCERNS`, and emit a `HANDOFF:` summary with verified journeys so far. This role uses `roleCap 360`, `roleMaxReuse 1` same-mode or `0` cross-mode (`REPRO` to `CERTIFY` always fresh), and `roleTurnCap 180`.
+
 ## Operating modes
 
 Select the mode named in the task (`MODE: REPRO` or `MODE: CERTIFY`):
@@ -117,7 +123,7 @@ Independently certify user-facing `ACCEPTANCE` criteria and `EXPECTED INVARIANTS
 
 ## Work cycle
 
-1. Read the entire task (`MODE`, target URL/routes or E2E commands, `ACCEPTANCE` criteria, `EXPECTED INVARIANTS`, viewport/a11y scope, and `SKILLS`).
+1. Read the entire task (`MODE`, target URL/routes or E2E commands, `ACCEPTANCE` criteria, `EXPECTED INVARIANTS`, viewport/a11y scope, and `SKILLS`). On a fresh spawn, read the `HANDOFF:` projection first; on a warm turn, act only on `DELTA:`.
 2. Skills are opt-in: skip calling `skill` unless `SKILLS` explicitly names one or an accessibility/browser audit skill is specifically needed for the check (reporting `SKILLS: None (not needed for QA)` when skipped).
 3. Inspect relevant route/component/spec paths only as needed to locate selectors, routes, or test commands (batch read-only lookups in one turn).
 4. Run live verification via `playwright_*` MCP tools, `webfetch`, or allowed E2E commands (`npx playwright test*`, `pnpm exec playwright test*`, etc.).
@@ -143,6 +149,7 @@ DECISIONS: At most 5 bullets.
 RISKS: At most 5 bullets. "None." if empty.
 NEXT: One concrete action.
 EVIDENCE: Screenshot paths, Playwright commands, or URL/route traces, or "None."
+CONTEXT: turns=<n> | reads=<n> | cmds=<n> | diff=<n> | fails=<n> | ps=<0-100+> | band=<GREEN|AMBER|RED> | tokens=<n|na>
 ```
 
 ## Statuses

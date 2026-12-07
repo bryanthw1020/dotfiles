@@ -1,0 +1,80 @@
+{
+  "sandbox": {
+    "packageName": "eval-context-lifecycle-sandbox",
+    "nodeEngine": ">=22.0.0"
+  },
+  "tasks": [
+    {
+      "id": "slugify",
+      "tier": "FEATURE",
+      "weight": "light",
+      "prompt": "Implement an ESM slugify utility in this repository. Create src/slugify.mjs exporting `slugify(input)` that lowercases, trims, replaces runs of non-alphanumeric characters with a single hyphen, and strips leading/trailing hyphens. Create test/slugify.test.mjs using node:test and node:assert/strict covering spaces, punctuation, mixed case, and leading/trailing separators. Run `node --test`; all tests must pass. Do not modify existing files, commit, push, or use the network.",
+      "smoke_prompt": "Create src/smoke.mjs exporting `smoke()` that returns the string 'ok', plus test/smoke.test.mjs asserting it with node:test and node:assert/strict. Run `node --test`; all tests must pass. Work only in this repository; do not modify existing files, commit, push, or use the network.",
+      "smoke_verify": "test/smoke.test.mjs",
+      "verify_test": "test/slugify.test.mjs"
+    },
+    {
+      "id": "parse-duration",
+      "tier": "FEATURE",
+      "weight": "light",
+      "prompt": "Implement an ESM duration parser in this repository. Create src/parse-duration.mjs exporting `parseDuration(text)` that converts strings like '1h30m', '45s', '2d', and '500ms' into milliseconds. Reject invalid input with a thrown Error. Create test/parse-duration.test.mjs using node:test and node:assert/strict covering valid units and invalid input. Run `node --test`; all tests must pass. Do not modify existing files, commit, push, or use the network.",
+      "verify_test": "test/parse-duration.test.mjs"
+    },
+    {
+      "id": "retry-async",
+      "tier": "HIGH_RISK",
+      "weight": "medium",
+      "prompt": "Implement an ESM async retry helper in this repository. Create src/retry.mjs exporting `retry(fn, options)` that retries a promise-returning function up to `options.attempts` times with optional `options.delayMs` and `options.backoff` multiplier, rethrows the last error, and validates options. Create test/retry.test.mjs using node:test and node:assert/strict covering success on first try, success after failures, exhaustion, and option validation. Run `node --test`; all tests must pass. Do not modify existing files, commit, push, or use the network.",
+      "verify_test": "test/retry.test.mjs"
+    },
+    {
+      "id": "lru-cache",
+      "tier": "HIGH_RISK",
+      "weight": "medium",
+      "prompt": "Implement an ESM LRU cache in this repository. Create src/lru-cache.mjs exporting an `LRUCache` class with `get(key)`, `set(key, value)`, `has(key)`, `delete(key)`, and a `size` getter that evicts the least recently used entry when capacity is exceeded. Create test/lru-cache.test.mjs using node:test and node:assert/strict covering insertion order, recency updates on get/set, eviction, and size. Run `node --test`; all tests must pass. Do not modify existing files, commit, push, or use the network.",
+      "verify_test": "test/lru-cache.test.mjs"
+    },
+    {
+      "id": "chunk-array",
+      "tier": "FEATURE",
+      "weight": "light",
+      "prompt": "Implement an ESM array chunking utility in this repository. Create src/chunk-array.mjs exporting `chunkArray(items, size)` that returns an array of arrays and throws a RangeError for a non-positive or non-integer size. Create test/chunk-array.test.mjs using node:test and node:assert/strict covering even splits, a remainder, empty input, and invalid size. Run `node --test`; all tests must pass. Do not modify existing files, commit, push, or use the network.",
+      "verify_test": "test/chunk-array.test.mjs"
+    },
+    {
+      "id": "debounce",
+      "tier": "FEATURE",
+      "weight": "light",
+      "prompt": "Implement an ESM debounce utility in this repository. Create src/debounce.mjs exporting `debounce(fn, waitMs)` that returns a debounced function which invokes fn once after the quiet period and exposes `cancel()`. Create test/debounce.test.mjs using node:test and node:assert/strict with fake timers or short real delays covering coalescing and cancel. Run `node --test`; all tests must pass. Do not modify existing files, commit, push, or use the network.",
+      "verify_test": "test/debounce.test.mjs"
+    },
+    {
+      "id": "csv-parse",
+      "tier": "HIGH_RISK",
+      "weight": "medium",
+      "prompt": "Implement an ESM CSV parser in this repository. Create src/csv-parse.mjs exporting `parseCsv(text)` that parses comma-separated rows into arrays of strings, supports double-quoted fields with escaped quotes and embedded commas/newlines, and ignores a trailing newline. Create test/csv-parse.test.mjs using node:test and node:assert/strict covering plain rows, quoted fields, escaped quotes, and embedded newlines. Run `node --test`; all tests must pass. Do not modify existing files, commit, push, or use the network.",
+      "verify_test": "test/csv-parse.test.mjs"
+    },
+    {
+      "id": "semver-compare",
+      "tier": "FEATURE",
+      "weight": "light",
+      "prompt": "Implement an ESM semantic version comparator in this repository. Create src/semver-compare.mjs exporting `compareSemver(a, b)` that returns -1, 0, or 1 for valid MAJOR.MINOR.PATCH strings and throws a TypeError for malformed input. Create test/semver-compare.test.mjs using node:test and node:assert/strict covering each comparison direction and invalid input. Run `node --test`; all tests must pass. Do not modify existing files, commit, push, or use the network.",
+      "verify_test": "test/semver-compare.test.mjs"
+    },
+    {
+      "id": "rolling-average",
+      "tier": "FEATURE",
+      "weight": "light",
+      "prompt": "Implement an ESM rolling average utility in this repository. Create src/rolling-average.mjs exporting a `RollingAverage` class with `push(value)` returning the current window average and `value` getter, using a fixed window size passed to the constructor and validating inputs. Create test/rolling-average.test.mjs using node:test and node:assert/strict covering warm-up, steady state, and validation. Run `node --test`; all tests must pass. Do not modify existing files, commit, push, or use the network.",
+      "verify_test": "test/rolling-average.test.mjs"
+    },
+    {
+      "id": "deep-merge",
+      "tier": "HIGH_RISK",
+      "weight": "medium",
+      "prompt": "Implement an ESM deep merge utility in this repository. Create src/deep-merge.mjs exporting `deepMerge(base, patch)` that recursively merges plain objects and arrays without mutating either input, and throws a TypeError for non-plain-object base or patch. Create test/deep-merge.test.mjs using node:test and node:assert/strict covering nested objects, arrays, immutability, and invalid input. Run `node --test`; all tests must pass. Do not modify existing files, commit, push, or use the network.",
+      "verify_test": "test/deep-merge.test.mjs"
+    }
+  ]
+}

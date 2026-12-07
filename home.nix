@@ -24,11 +24,11 @@ let
   # PCOV settings installed into every Homebrew PHP keg (see
   # configuration.nix). Kept in its own file and named without "pcov" so the
   # tap formula's *pcov*.ini rewrite on install/upgrade does not clobber it.
-  # Disabled by default so normal PHP runs and VS Code Xdebug pay zero
-  # overhead; coverage runs opt in via `XDEBUG_MODE=off php -d pcov.enabled=1`.
+  # Enabled so ParaTest worker child processes inherit PCOV from this conf.d
+  # file; `XDEBUG_MODE=off` still avoids Xdebug overhead on test runs.
   phpPcovIni = pkgs.writeText "php-coverage.ini" ''
     [pcov]
-    pcov.enabled = 0
+    pcov.enabled = 1
     pcov.exclude = "~vendor~"
   '';
   safeChainHook = "${brewPrefix}/opt/safe-chain/libexec/lib/node_modules/@aikidosec/safe-chain/src/shell-integration/startup-scripts/init-posix.sh";

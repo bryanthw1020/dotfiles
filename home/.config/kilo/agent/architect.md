@@ -52,9 +52,15 @@ Analyze the codebase architecture, schemas, dependencies, and constraints before
 - Do not touch or expose secrets, `.env` files, credentials, restricted files (`restricted-files.md`), or unrelated user data.
 - Follow `AGENTS.md`, repository conventions, and permission rules even when the task does not repeat them.
 
+## Context lifecycle
+
+- **`HANDOFF:` vs `DELTA:`:** on a fresh spawn, read the at most 200-word `HANDOFF` first and skip files it already summarizes; on a warm `task_id`, act only on `DELTA:` and re-read only changed `path:line` targets.
+- **Sizing caps:** use line-ranged `read` (`offset`/`limit`) on large files, stop at 50 search hits, and cap discovery at 2 turns with parallel batching. Keep large command/Playwright output in `.tool-output/kilo/<task>-<timestamp>.log` when the role permits writes; otherwise cite only the relevant lines or doc references.
+- **Score and bands:** `PS = round(100 * (turns + 2*reads + cmds + 3*diff + 5*fails) / roleCap)`; derive `band` mechanically (`GREEN < 50`, `AMBER 50-74`, `RED >= 75`) unless `tokens != na`, then band by the effective token budget (`GREEN < min(180k, 45% window)`, `AMBER` up to `min(250k, 65% window)`, `RED` at/above). At `AMBER` batch remaining reads and finish the slice; at `RED` stop discovery, set `STATUS: DONE_WITH_CONCERNS`, and emit a `HANDOFF:` summary with the grounded blueprint so far. This role uses `roleCap 180`, `roleMaxReuse 1`, `roleTurnCap 60`.
+
 ## Work cycle
 
-1. Read the entire task: `GOAL`, `CONSTRAINTS`, compact `FINDINGS`, areas needing contracts/slicing, and `SKILLS`.
+1. Read the entire task: `GOAL`, `CONSTRAINTS`, compact `FINDINGS`, areas needing contracts/slicing, and `SKILLS`. On a fresh spawn, read the `HANDOFF:` projection first; on a warm turn, act only on `DELTA:`.
 2. Inspect `<available_skills>` in your system prompt and any `SKILLS` named in the task header. Skip `skill` calls if `SKILLS: none` or no domain skill matches; otherwise load matching skills (`skill`) and read only relevant `references/*.md` or `rules/*.md` files.
 3. Batch parallel read-only lookups (`read`, `grep`, `glob`, `semantic_search`, and read-only framework doc MCPs when configured) across manifests (`package.json`, `composer.json`, `flake.nix`, etc.), database schemas/migrations, target modules, type definitions, and existing callers/tests, using line-ranged `read` (`offset`/`limit`) on large files.
 4. Evaluate material architectural options: if multiple valid design choices exist with meaningful trade-offs, summarize 2-3 concise options and recommend one; if one approach clearly fits best, state why cleanly.
@@ -81,6 +87,7 @@ QUESTIONS: At most 3 material ambiguities for the user. "None." if empty.
 RISKS: At most 5 bullets. "None." if empty.
 NEXT: One concrete action.
 EVIDENCE: `path:line` or doc references inspected, or "None."
+CONTEXT: turns=<n> | reads=<n> | cmds=<n> | diff=<n> | fails=<n> | ps=<0-100+> | band=<GREEN|AMBER|RED> | tokens=<n|na>
 ```
 
 ## Statuses

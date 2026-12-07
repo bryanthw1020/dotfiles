@@ -85,8 +85,10 @@
       "shivammathur/extensions/xdebug@8.4"
       "shivammathur/extensions/xdebug@8.5"
       # PCOV follows the same per-version pairing for fast PHPUnit/Pest code
-      # coverage without Xdebug overhead. Disabled by default in home.nix and
-      # toggled per-run via `-d pcov.enabled=1`.
+      # coverage without Xdebug overhead. home.nix enables it by default
+      # (`99-php-coverage.ini`, pcov.enabled = 1) so ParaTest workers inherit
+      # PCOV natively; `-d pcov.enabled=1` / `--passthru-php` are fallbacks
+      # for environments where it is disabled.
       "shivammathur/extensions/pcov@8.3"
       "shivammathur/extensions/pcov@8.4"
       "shivammathur/extensions/pcov@8.5"
