@@ -1,8 +1,8 @@
 # Antigravity agent translation notes
 
-This file records how the ten Kilo agent definitions in `home/.config/kilo/agent/`
+This file records how the eleven Kilo agent definitions in `home/.config/kilo/agent/`
 (`delegator`, `researcher`, `architect`, `implementor`, `reviewer`, `qa-verifier`,
-`test-laravel`, `test-js-ts`, `test-react-nextjs`, and `test-vue-nuxt`) were
+`merger`, `test-laravel`, `test-js-ts`, `test-react-nextjs`, and `test-vue-nuxt`) were
 translated into Antigravity custom agents in `home/.gemini/config/agents/`. It lives
 outside `agents/` on purpose: Antigravity parses every Markdown file in an `agents/`
 directory as an agent definition.
@@ -49,18 +49,18 @@ the installed binary (`~/.gemini/antigravity-cli/builtin/`).
 
 | Kilo feature | Antigravity handling |
 |---|---|
-| `mode: primary` / `mode: subagent` | `mainAgent: true, subagent: false` for Delegator; `mainAgent: false, subagent: true` for Researcher, Architect, Implementor, Reviewer, QA-Verifier, and the four `test-*` specialists. |
+| `mode: primary` / `mode: subagent` | `mainAgent: true, subagent: false` for Delegator; `mainAgent: false, subagent: true` for Researcher, Architect, Implementor, Reviewer, QA-Verifier, Merger, and the four `test-*` specialists. |
 | `hidden: true` | Kept; `hidden` is a supported Markdown agent key. |
 | `color` | Dropped. Antigravity has no agent color key. |
-| `model` pinned per agent | Kilo subagents (all 9 custom subagents plus built-in `explore` via `kilo.jsonc`) pin `deepseek/deepseek-flash` while `delegator` stays unset; Antigravity mirrors keep `model: inherit` because Antigravity does not use Kilo provider IDs. |
+| `model` pinned per agent | Kilo subagents (all 10 custom subagents plus built-in `explore` via `kilo.jsonc`) pin `deepseek/deepseek-flash` while `delegator` stays unset; Antigravity mirrors keep `model: inherit` because Antigravity does not use Kilo provider IDs. |
 | `permission` denylist | Converted to an explicit `tools` allowlist per agent, plus prose for the restrictions that a tool allowlist cannot express. |
 | `permission` inheritance (the `edit: deny` exemption and write/MCP denies propagating into TaskTool child sessions) | No equivalent. Antigravity has no permission inheritance: each agent's `tools` allowlist is independent, and a deny is expressed by omitting the tool from that agent's list. Every agent must therefore be enumerated separately, and no parent deny is carried into a subagent. |
-| Worktree/branch isolation rules | No Antigravity equivalent. Retained as body prose in `delegator.md`, `implementor.md`, and `test-*.md`; nothing in the runtime enforces them. |
+| Worktree/branch isolation rules | No Antigravity equivalent. Retained as body prose in `delegator.md`, `implementor.md`, `merger.md`, and `test-*.md`; nothing in the runtime enforces them. |
 | `permission.task` allowlist | Delegator gets `invoke_subagent`, `send_message`, `manage_inbox`, and `manage_subagents`. `define_subagent` is withheld because the source forbids creating subagents at runtime. |
-| `task` subagent allowlist (`explore`, `researcher`, `architect`, `implementor`, `reviewer`, `qa-verifier`, `test-laravel`, `test-js-ts`, `test-react-nextjs`, `test-vue-nuxt`) | `invoke_subagent` accepts any `TypeName`, so the allowlist cannot be enforced. Type scoping survives only as prose in the Delegator's routing rules. |
+| `task` subagent allowlist (`explore`, `researcher`, `architect`, `implementor`, `reviewer`, `qa-verifier`, `merger`, `test-laravel`, `test-js-ts`, `test-react-nextjs`, `test-vue-nuxt`) | `invoke_subagent` accepts any `TypeName`, so the allowlist cannot be enforced. Type scoping survives only as prose in the Delegator's routing rules. |
 | `permission.edit: deny` and no direct repo/shell access on Delegator and Architect | Neither Delegator nor Architect has `view_file` (omitted on Delegator, allowed on Architect), `run_command`, `write_to_file`, `edit_file`, or `multi_replace_file_content`. Delegator omits `view_file` and `run_command` completely; Architect omits `run_command` and all write/edit tools. |
-| `permission.edit/write/notebook_*: deny` on Researcher, Reviewer, and QA-Verifier | Researcher, Reviewer, and QA-Verifier omit `write_to_file`, `edit_file`, and `multi_replace_file_content`. |
-| `permission.bash` allow/deny patterns | Antigravity agent frontmatter has no per-command rule syntax. Delegator and Architect omit `run_command` entirely (`bash: deny` in Kilo); Researcher, Reviewer, QA-Verifier, Implementor, and `test-*` get `run_command` and state their allowed/forbidden commands in prose. |
+| `permission.edit/write/notebook_*: deny` on Researcher, Reviewer, QA-Verifier, and Merger | Researcher, Reviewer, QA-Verifier, and Merger omit `write_to_file`, `edit_file`, and `multi_replace_file_content`; Merger additionally omits `view_file`, `grep_search`, `find_by_name`, `list_dir`, `search_web`, `read_url_content`, and `skill_search` so it has only `run_command`. |
+| `permission.bash` allow/deny patterns | Antigravity agent frontmatter has no per-command rule syntax. Delegator and Architect omit `run_command` entirely (`bash: deny` in Kilo); Researcher, Reviewer, QA-Verifier, Implementor, Merger, and `test-*` get `run_command` and state their allowed/forbidden commands in prose. Global `home/.gemini/antigravity-cli/settings.json` narrows `git branch` auto-allows to read-only inspection, prompts via `ask` on `git merge`, `git commit`, and feature-branch `git branch -d`/`-D`, and hard-denies `git branch -d`/`-D` on `main`/`master`. |
 | `permission.question` | Delegator gets `ask_question`; Implementor, Researcher, and the four `test-*` specialists do not, and their bodies state that it is unavailable. |
 | `permission.todowrite` | No Antigravity todo tool exists. Delegator keeps its run-state block instead; the section is called out in the platform mapping. |
 | `manage_task` granted to Implementor and `test-*` | No direct Kilo counterpart; Kilo denied `todowrite`. `manage_task` covers background and cron task management, not todo lists, so the todo denial is intact. |
@@ -81,11 +81,11 @@ the installed binary (`~/.gemini/antigravity-cli/builtin/`).
 
 - Delegator omits both `view_file` and `run_command` so it never reads files or runs shell commands during Intake; all repository discovery and git branch preparation are delegated to subagents.
 - Delegator's routing table and run-state block still use the names `explore`,
-  `researcher`, `architect`, `implementor`, `reviewer`, `qa-verifier`,
+  `researcher`, `architect`, `implementor`, `reviewer`, `qa-verifier`, `merger`,
   `test-laravel`, `test-js-ts`, `test-react-nextjs`, and `test-vue-nuxt` so the
   original instruction text survives intact. The mapping section at the top of
   the file says which `TypeName` each one uses.
-- Implementor, Researcher, Architect, Reviewer, QA-Verifier, and all four `test-*`
+- Implementor, Researcher, Architect, Reviewer, QA-Verifier, Merger, and all four `test-*`
   specialists keep their `hidden: true` setting so they do not appear as top-level
   choices, matching the Kilo behaviour.
 - `implementor` and all four `test-*` specialists use a single-purpose `IMPLEMENT`
@@ -95,8 +95,8 @@ the installed binary (`~/.gemini/antigravity-cli/builtin/`).
   specialists for dedicated test-writing / coverage-backfill tasks);
   `INVESTIGATE` lives on `researcher` (and `explore`), `DESIGN` lives on
   `architect`, `REVIEW` (`CODE_REVIEW` / `TEST_REVIEW`) lives on `reviewer` (and
-  `explore` via Delegator's pasted contract), and `QA_REVIEW` (`REPRO` /
-  `CERTIFY`) lives on `qa-verifier`.
+  `explore` via Delegator's pasted contract), `QA_REVIEW` (`REPRO` /
+  `CERTIFY`) lives on `qa-verifier`, and `MERGE` lives on `merger`.
 - `implementor`, `qa-verifier`, and `researcher` mirror the background-process
   and `mcp(playwright/*)` browser-close exit rules so no dev servers, watchers,
   or browser sessions remain open across any exit path.

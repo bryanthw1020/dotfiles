@@ -115,8 +115,9 @@ CONTEXT: turns=<n> | reads=<n> | cmds=<n> | diff=<n> | fails=<n> | ps=<0-100+> |
 | `implementor` | 220 | 2 | 100 |
 | `reviewer` | 220 | 3 for narrow `RECHECK:` on small diffs / 0 across unrelated slices | 100 |
 | `qa-verifier` | 360 | 1 same-mode / 0 cross-mode (`REPRO` to `CERTIFY` always fresh) | 180 |
+| `merger` | 80 | 0 | 25 |
 
-`explore` is stateless by design: every lookup is a fresh spawn because its reuse cap is `0` and it returns only `INVESTIGATE`/`REVIEW` facts.
+`explore` and `merger` are stateless by design: every lookup or integration run is a fresh spawn because their reuse cap is `0` (`explore` returns only `INVESTIGATE`/`REVIEW` facts; `merger` performs one local `MERGE` run).
 
 ## Empirical Calibration
 

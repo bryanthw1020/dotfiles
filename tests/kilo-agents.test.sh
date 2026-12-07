@@ -17,6 +17,7 @@ KILO_DIR="$ROOT/home/.config/kilo/agent"
 KILO_JSONC="$ROOT/home/.config/kilo/kilo.jsonc"
 AGY_DIR="$ROOT/home/.gemini/config/agents"
 AGY_NOTES="$ROOT/home/.gemini/ANTIGRAVITY-AGENT-NOTES.md"
+AGY_SETTINGS="$ROOT/home/.gemini/antigravity-cli/settings.json"
 SPEC_DOC="$ROOT/docs/specs/delegator-implementor-agents-spec.md"
 CTX_SPEC="$ROOT/docs/specs/context-lifecycle-policy-spec.md"
 HOME_NIX="$ROOT/home.nix"
@@ -80,6 +81,14 @@ assert_fm_literal() {
   printf '%s\n' "$fm" | grep -Fq -- "$literal" || fail "$message"
 }
 
+assert_fm_order() {
+  local fm=$1 first=$2 second=$3 message=$4
+  local l1 l2
+  l1=$(printf '%s\n' "$fm" | grep -Fn -m1 -- "$first" | cut -d: -f1)
+  l2=$(printf '%s\n' "$fm" | grep -Fn -m1 -- "$second" | cut -d: -f1)
+  [ -n "$l1" ] && [ -n "$l2" ] && [ "$l1" -lt "$l2" ] || fail "$message"
+}
+
 assert_mcp_disabled() {
   local block=$1 server=$2
   case "$block" in
@@ -139,7 +148,7 @@ test_kilo_frontmatter_and_permissions() {
           assert_fm_matches "$fm" '^variant:[[:space:]]+high[[:space:]]*$' \
             "Kilo $stem.md must pin variant: high"
           ;;
-        qa-verifier)
+        qa-verifier|merger)
           assert_fm_matches "$fm" '^variant:[[:space:]]+low[[:space:]]*$' \
             "Kilo $stem.md must pin variant: low"
           ;;
@@ -200,6 +209,51 @@ test_kilo_frontmatter_and_permissions() {
               "Kilo implementor.md must allow playwright_*"
           fi
           ;;
+        merger)
+          for denied_tool in edit write grep glob list semantic_search webfetch websearch; do
+            assert_fm_matches "$fm" "^  ${denied_tool}:[[:space:]]+deny[[:space:]]*$" \
+              "Kilo merger.md must set ${denied_tool}: deny"
+          done
+          assert_fm_literal "$fm" '"*": deny' \
+            "Kilo merger.md must default-deny bash with \"*\": deny"
+          assert_fm_literal "$fm" '"git merge *": ask' \
+            "Kilo merger.md must prompt on git merge *"
+          assert_fm_literal "$fm" '"git commit -m *": ask' \
+            "Kilo merger.md must prompt on git commit -m *"
+          assert_fm_literal "$fm" '"git branch -d *": ask' \
+            "Kilo merger.md must prompt on git branch -d *"
+          assert_fm_literal "$fm" '"git branch -D *": ask' \
+            "Kilo merger.md must prompt on git branch -D *"
+          assert_fm_literal "$fm" '"git merge --abort": allow' \
+            "Kilo merger.md must allow git merge --abort"
+          assert_fm_literal "$fm" '"git reset --merge": allow' \
+            "Kilo merger.md must allow git reset --merge"
+          for deny_rule in \
+            '"git branch -d main": deny' \
+            '"git branch -d master": deny' \
+            '"git branch -D main": deny' \
+            '"git branch -D master": deny' \
+            '"git branch * main": deny' \
+            '"git branch * master": deny' \
+            '"git push*": deny' \
+            '"git reset --hard*": deny' \
+            '"git rebase *": deny' \
+            '"gh *": deny' \
+            '"rm *": deny' \
+            '"*>*": deny'
+          do
+            assert_fm_literal "$fm" "$deny_rule" \
+              "Kilo merger.md must deny $deny_rule"
+          done
+          assert_fm_order "$fm" '"git merge *": ask' '"git merge --abort": allow' \
+            "Kilo merger.md must place git merge --abort allow after git merge * ask"
+          assert_fm_order "$fm" '"git branch -d *": ask' '"git branch -d main": deny' \
+            "Kilo merger.md must place git branch -d main deny after git branch -d * ask"
+          assert_fm_order "$fm" '"git branch -D *": ask' '"git branch -D main": deny' \
+            "Kilo merger.md must place git branch -D main deny after git branch -D * ask"
+          assert_fm_order "$fm" '"git branch -D *": ask' '"git branch -D master": deny' \
+            "Kilo merger.md must place git branch -D master deny after git branch -D * ask"
+          ;;
         *)
           fail "Unclassified Kilo agent stem in test_kilo_frontmatter_and_permissions: $stem"
           ;;
@@ -211,7 +265,7 @@ test_kilo_frontmatter_and_permissions() {
     fi
   done
 
-  [ "$count" -eq 10 ] || fail "expected 10 Kilo agents, found $count"
+  [ "$count" -eq 11 ] || fail "expected 11 Kilo agents, found $count"
   pass "Kilo frontmatter, hex colors, model pins, and permission contracts verified across $count agents"
 }
 
@@ -412,7 +466,8 @@ test_context_lifecycle_contracts() {
     '| `test-vue-nuxt` | 200 | 2 + 1 warm `COMMIT_ONLY` unless `RED` | 90 |' \
     '| `implementor` | 220 | 2 | 100 |' \
     '| `reviewer` | 220 | 3 for narrow `RECHECK:` on small diffs / 0 across unrelated slices | 100 |' \
-    '| `qa-verifier` | 360 | 1 same-mode / 0 cross-mode (`REPRO` to `CERTIFY` always fresh) | 180 |'
+    '| `qa-verifier` | 360 | 1 same-mode / 0 cross-mode (`REPRO` to `CERTIFY` always fresh) | 180 |' \
+    '| `merger` | 80 | 0 | 25 |'
   do
     assert_contains "$spec" "$row" "context spec role matrix missing row: $row"
   done
@@ -434,7 +489,8 @@ test_context_lifecycle_contracts() {
     '`qa-verifier` 1 same-mode or 0 cross-mode (`REPRO` to `CERTIFY` always fresh)/180' \
     '`implementor` 2/100' \
     '`test-*` 2+1 warm `COMMIT_ONLY` unless `RED`/90' \
-    '`reviewer` 3 narrow `RECHECK` or 0 unrelated/100'
+    '`reviewer` 3 narrow `RECHECK` or 0 unrelated/100' \
+    '`merger` 0/25'
   do
     assert_contains "$delegator" "$row" "Kilo delegator.md role cap mismatch: $row"
   done
@@ -462,6 +518,7 @@ test_context_lifecycle_contracts() {
   assert_agent_lifecycle_caps implementor 220 100
   assert_agent_lifecycle_caps reviewer 220 100
   assert_agent_lifecycle_caps qa-verifier 360 180
+  assert_agent_lifecycle_caps merger 80 25
   assert_agent_lifecycle_caps researcher 140 55
   assert_agent_lifecycle_caps test-js-ts 200 90
   assert_agent_lifecycle_caps test-laravel 200 90
@@ -494,7 +551,7 @@ test_delegator_task_allowlist_parity() {
   [ "$allowed_list" = "$expected_list" ] \
     || fail "delegator permission.task allowlist mismatch: got [$allowed_list] vs expected [$expected_list]"
 
-  pass "delegator permission.task allowlist matches explore + all 9 custom subagents 1-to-1"
+  pass "delegator permission.task allowlist matches explore + all 10 custom subagents 1-to-1"
 }
 
 test_antigravity_mirror_parity() {
@@ -565,6 +622,14 @@ test_antigravity_mirror_parity() {
               && fail "Antigravity architect.md must omit run_command"
           fi
           ;;
+        merger)
+          printf '%s\n' "$tools" | grep -Fxq "run_command" \
+            || fail "Antigravity merger.md must allow run_command"
+          for forbidden in write_to_file edit_file multi_replace_file_content view_file grep_search find_by_name list_dir; do
+            printf '%s\n' "$tools" | grep -Fxq "$forbidden" \
+              && fail "Antigravity merger.md must omit forbidden tool: $forbidden"
+          done
+          ;;
       esac
     fi
   done
@@ -592,10 +657,39 @@ test_global_hygiene_and_nix_wiring() {
   pass "Global em-dash hygiene and home.nix symlink wiring verified"
 }
 
+test_antigravity_settings_permissions() {
+  local agy_settings
+  [ -f "$AGY_SETTINGS" ] || fail "missing Antigravity settings: $AGY_SETTINGS"
+  python3 -m json.tool "$AGY_SETTINGS" >/dev/null \
+    || fail "Antigravity settings.json is not valid JSON"
+  agy_settings=$(cat "$AGY_SETTINGS")
+
+  assert_not_contains "$agy_settings" '"command(regex:git branch .*-D.*)"' \
+    "Antigravity settings.json must not blanket-deny git branch -D across feature branches"
+  assert_not_contains "$agy_settings" '"command(regex:git (diff|status|ls-files|rev-parse|log|branch|show).*)"' \
+    "Antigravity settings.json must not blanket-allow mutating git branch flags"
+  assert_contains "$agy_settings" '"command(regex:git branch($| (--list|--show-current|-[arv]|-vv)( .*)?))"' \
+    "Antigravity settings.json must allowlist only read-only git branch inspection"
+
+  python3 - "$AGY_SETTINGS" <<'PY' || fail "Antigravity settings.json missing default-branch delete deny or ask fallback"
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as fh:
+    data = json.load(fh)
+perms = data.get("permissions", {})
+deny = perms.get("deny", [])
+ask = perms.get("ask", [])
+assert any("git branch" in rule and "(main|master)" in rule for rule in deny), "missing main/master delete deny"
+assert "command(*)" in ask, "missing command(*) ask fallback"
+PY
+
+  pass "Antigravity settings.json read-only branch allow, main/master delete deny, and ask fallback verified"
+}
+
 test_kilo_frontmatter_and_permissions
 test_kilo_jsonc_and_mcp_optimization
 test_laravel_parallel_contracts
 test_context_lifecycle_contracts
 test_delegator_task_allowlist_parity
 test_antigravity_mirror_parity
+test_antigravity_settings_permissions
 test_global_hygiene_and_nix_wiring

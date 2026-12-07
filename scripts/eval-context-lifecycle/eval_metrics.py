@@ -41,6 +41,7 @@ POLICY_MATRIX = {
     "implementor": {"role_cap": 220, "max_reuse": "2", "turn_cap": 100},
     "reviewer": {"role_cap": 220, "max_reuse": "3 narrow RECHECK / 0 unrelated", "turn_cap": 100},
     "qa-verifier": {"role_cap": 360, "max_reuse": "1 same-mode / 0 cross-mode", "turn_cap": 180},
+    "merger": {"role_cap": 80, "max_reuse": "0", "turn_cap": 25},
 }
 
 PS_BANDS = ((75, "RED"), (50, "AMBER"))
@@ -803,7 +804,7 @@ def cmd_report(args):
     for role in (
         "explore", "researcher", "architect",
         "test-js-ts", "test-laravel", "test-react-nextjs", "test-vue-nuxt",
-        "implementor", "reviewer", "qa-verifier",
+        "implementor", "reviewer", "qa-verifier", "merger",
     ):
         policy = POLICY_MATRIX[role]
         lines.append("| `%s` | %s | %s | %s |" % (
