@@ -37,8 +37,9 @@ permission:
   "nuxt_*": deny
   "nuxt-ui_*": deny
   bash:
-    # Default deny first; last match wins across allows, asks, and hard denies below.
-    "*": deny
+    # Inherit kilo.jsonc's "*": "ask" baseline and safe read-only allows; last match wins.
+    "echo *": allow
+    "printf *": allow
     # Read-only git inspection
     "git status": allow
     "git status *": allow
@@ -46,6 +47,7 @@ permission:
     "git branch --show-current": allow
     "git branch --list*": allow
     "git show-ref *": allow
+    "git symbolic-ref *": allow
     "git rev-parse *": allow
     "git rev-list *": allow
     "git merge-base *": allow
@@ -56,15 +58,15 @@ permission:
     "git diff": allow
     "git diff *": allow
     "git worktree list*": allow
-    # Clean branch switching and prompted local integration
+    # Clean branch switching and local integration
     "git switch *": allow
-    "git merge *": ask
+    "git merge *": allow
     "git merge --abort": allow
     "git reset --merge": allow
-    "git commit -m *": ask
-    "git branch -d *": ask
-    "git branch -D *": ask
-    # Hard denies last: never delete main/master, resolve conflicts, push, or mutate arbitrarily.
+    "git commit -m *": allow
+    "git branch -d *": allow
+    "git branch -D *": allow
+    # Hard denies last: never delete main/master, resolve conflicts, push, or run build/test tools.
     "git branch -d main": deny
     "git branch -d master": deny
     "git branch -D main": deny
@@ -73,11 +75,17 @@ permission:
     "git branch * master": deny
     "git branch * main *": deny
     "git branch * master *": deny
-    "git switch *-f*": deny
+    "git switch -f *": deny
+    "git switch * -f *": deny
+    "git switch * -f": deny
+    "git switch -c *": deny
+    "git switch * -c *": deny
+    "git switch -C *": deny
+    "git switch * -C *": deny
+    "git switch -d *": deny
+    "git switch * -d *": deny
+    "git switch * -d": deny
     "git switch *--force*": deny
-    "git switch *-c*": deny
-    "git switch *-C*": deny
-    "git switch *-d*": deny
     "git switch *--detach*": deny
     "git switch *--discard-changes*": deny
     "git checkout *": deny
@@ -85,7 +93,9 @@ permission:
     "git restore *": deny
     "git commit *--amend*": deny
     "git commit *--no-verify*": deny
-    "git commit *-n *": deny
+    "git commit -n *": deny
+    "git commit * -n *": deny
+    "git commit * -n": deny
     "git reset --hard*": deny
     "git rebase *": deny
     "git cherry-pick *": deny
@@ -103,6 +113,19 @@ permission:
     "cp *": deny
     "mkdir *": deny
     "touch *": deny
+    "php artisan *": deny
+    "XDEBUG_MODE=off *": deny
+    "pnpm --filter * run *": deny
+    "pnpm build*": deny
+    "pnpm run build*": deny
+    "npm run build*": deny
+    "composer test*": deny
+    "vendor/bin/pest*": deny
+    "vendor/bin/paratest*": deny
+    "npx playwright test*": deny
+    "flutter test*": deny
+    "dart test*": deny
+    "no-mistakes *": deny
     "git *--output*": deny
     "git *--ext-diff*": deny
     "*>*": deny
@@ -143,8 +166,8 @@ Integrate a verified non-default branch locally into `main` or `master` using `m
    - Check `git worktree list --porcelain`: if `<TARGET_BRANCH>` is checked out in a different worktree path, or `<SOURCE_BRANCH>` is checked out in another worktree while `DELETE_BRANCH: yes`, stop with `STATUS: BLOCKED` naming the worktree path.
    - Record pre-merge SHAs (`git rev-parse <TARGET_BRANCH>` and `git rev-parse <SOURCE_BRANCH>`). If `VERIFIED_ON_SHA` is given, confirm it matches `<SOURCE_BRANCH>` tip; if it differs, stop with `STATUS: BLOCKED` (unverified commits on source branch).
    - Check `git rev-list --count <TARGET_BRANCH>..<SOURCE_BRANCH>`: if `0`, stop with `STATUS: NEEDS_INPUT` (source branch has no commits ahead of target).
-3. Switch to target branch (`git switch <TARGET_BRANCH>`). If git refuses (e.g., untracked file collision), stop immediately with `STATUS: BLOCKED` and report the exact git error.
-4. Execute integration per `STRATEGY`:
+3. Switch to target branch (`git switch <TARGET_BRANCH>`). Execute each mutating git step (`git switch`, `git merge`, `git commit`, `git branch -d|-D`) as a clean standalone command rather than chaining with `echo`/`printf` or unrelated shell utilities. If git refuses (e.g., untracked file collision), stop immediately with `STATUS: BLOCKED` and report the exact git error.
+4. Execute integration per `STRATEGY` (using standalone commands):
    - **`merge`:**
      - Run `git merge <SOURCE_BRANCH>` (or `git merge --no-ff <SOURCE_BRANCH> -m "<COMMIT_MESSAGE>"` for `--no-ff`, or `git merge --ff-only <SOURCE_BRANCH>` for `--ff-only`).
      - On conflict or failure: immediately run `git merge --abort`, switch back with `git switch <SOURCE_BRANCH>`, confirm `git status --porcelain` has no tracked dirt, and return `STATUS: BLOCKED` listing conflicting files and `NEXT: Route conflict resolution to implementor on <SOURCE_BRANCH>`.
@@ -162,7 +185,7 @@ Integrate a verified non-default branch locally into `main` or `master` using `m
 ## Escalation and statuses
 
 - `DONE`: merge or squash commit verified on `<TARGET_BRANCH>`, working tree clean of tracked changes, and branch deleted if `DELETE_BRANCH: yes`.
-- `DONE_WITH_CONCERNS`: target branch integrated and verified, with a non-blocking follow-up note (e.g., branch deletion denied by user prompt or skipped). Put details in `RISKS`.
+- `DONE_WITH_CONCERNS`: target branch integrated and verified, with a non-blocking follow-up note (e.g., branch deletion skipped or failed after commit). Put details in `RISKS`.
 - `NEEDS_INPUT`: missing/invalid parameters, zero commits ahead, or zero net squash diff needing confirmation.
 - `BLOCKED`: dirty tracked working tree, unverified `VERIFIED_ON_SHA` mismatch, branch checked out in another worktree, merge conflict (aborted cleanly), or commit hook failure.
 - `FAILED`: unexpected git failure after integration attempts.

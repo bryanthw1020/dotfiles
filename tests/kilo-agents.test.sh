@@ -214,20 +214,27 @@ test_kilo_frontmatter_and_permissions() {
             assert_fm_matches "$fm" "^  ${denied_tool}:[[:space:]]+deny[[:space:]]*$" \
               "Kilo merger.md must set ${denied_tool}: deny"
           done
-          assert_fm_literal "$fm" '"*": deny' \
-            "Kilo merger.md must default-deny bash with \"*\": deny"
-          assert_fm_literal "$fm" '"git merge *": ask' \
-            "Kilo merger.md must prompt on git merge *"
-          assert_fm_literal "$fm" '"git commit -m *": ask' \
-            "Kilo merger.md must prompt on git commit -m *"
-          assert_fm_literal "$fm" '"git branch -d *": ask' \
-            "Kilo merger.md must prompt on git branch -d *"
-          assert_fm_literal "$fm" '"git branch -D *": ask' \
-            "Kilo merger.md must prompt on git branch -D *"
-          assert_fm_literal "$fm" '"git merge --abort": allow' \
-            "Kilo merger.md must allow git merge --abort"
-          assert_fm_literal "$fm" '"git reset --merge": allow' \
-            "Kilo merger.md must allow git reset --merge"
+          assert_fm_not_matches "$fm" '"\\*":[[:space:]]*deny' \
+            "Kilo merger.md must not set \"*\": deny (inherits kilo.jsonc ask baseline)"
+          for broken_glob in '"git switch *-f*"' '"git switch *-c*"' '"git switch *-C*"' '"git switch *-d*"'; do
+            assert_not_contains "$fm" "$broken_glob" \
+              "Kilo merger.md must not use unspaced switch flag glob $broken_glob"
+          done
+          for allow_rule in \
+            '"echo *": allow' \
+            '"printf *": allow' \
+            '"git symbolic-ref *": allow' \
+            '"git switch *": allow' \
+            '"git merge *": allow' \
+            '"git commit -m *": allow' \
+            '"git branch -d *": allow' \
+            '"git branch -D *": allow' \
+            '"git merge --abort": allow' \
+            '"git reset --merge": allow'
+          do
+            assert_fm_literal "$fm" "$allow_rule" \
+              "Kilo merger.md must allow $allow_rule"
+          done
           for deny_rule in \
             '"git branch -d main": deny' \
             '"git branch -d master": deny' \
@@ -235,24 +242,153 @@ test_kilo_frontmatter_and_permissions() {
             '"git branch -D master": deny' \
             '"git branch * main": deny' \
             '"git branch * master": deny' \
+            '"git switch -f *": deny' \
+            '"git switch * -f *": deny' \
+            '"git switch -c *": deny' \
+            '"git switch -d *": deny' \
             '"git push*": deny' \
             '"git reset --hard*": deny' \
             '"git rebase *": deny' \
             '"gh *": deny' \
             '"rm *": deny' \
+            '"php artisan *": deny' \
+            '"XDEBUG_MODE=off *": deny' \
+            '"pnpm build*": deny' \
+            '"vendor/bin/pest*": deny' \
+            '"no-mistakes *": deny' \
             '"*>*": deny'
           do
             assert_fm_literal "$fm" "$deny_rule" \
               "Kilo merger.md must deny $deny_rule"
           done
-          assert_fm_order "$fm" '"git merge *": ask' '"git merge --abort": allow' \
-            "Kilo merger.md must place git merge --abort allow after git merge * ask"
-          assert_fm_order "$fm" '"git branch -d *": ask' '"git branch -d main": deny' \
-            "Kilo merger.md must place git branch -d main deny after git branch -d * ask"
-          assert_fm_order "$fm" '"git branch -D *": ask' '"git branch -D main": deny' \
-            "Kilo merger.md must place git branch -D main deny after git branch -D * ask"
-          assert_fm_order "$fm" '"git branch -D *": ask' '"git branch -D master": deny' \
-            "Kilo merger.md must place git branch -D master deny after git branch -D * ask"
+          assert_fm_order "$fm" '"git switch *": allow' '"git switch -f *": deny' \
+            "Kilo merger.md must place git switch -f * deny after git switch * allow"
+          assert_fm_order "$fm" '"git switch *": allow' '"git switch * -f *": deny' \
+            "Kilo merger.md must place git switch * -f * deny after git switch * allow"
+          assert_fm_order "$fm" '"git branch -d *": allow' '"git branch -d main": deny' \
+            "Kilo merger.md must place git branch -d main deny after git branch -d * allow"
+          assert_fm_order "$fm" '"git branch -D *": allow' '"git branch -D main": deny' \
+            "Kilo merger.md must place git branch -D main deny after git branch -D * allow"
+          assert_fm_order "$fm" '"git branch -D *": allow' '"git branch -D master": deny' \
+            "Kilo merger.md must place git branch -D master deny after git branch -D * allow"
+          python3 - "$KILO_JSONC" "$file" <<'PY' || fail "Kilo merger.md merged bash glob evaluation failed"
+import fnmatch, json, re, sys
+
+def strip_jsonc(text):
+    out = []
+    i, n = 0, len(text)
+    in_str = False
+    esc = False
+    while i < n:
+        c = text[i]
+        if in_str:
+            out.append(c)
+            if esc:
+                esc = False
+            elif c == "\\":
+                esc = True
+            elif c == '"':
+                in_str = False
+            i += 1
+        else:
+            if c == '"':
+                in_str = True
+                out.append(c)
+                i += 1
+            elif c == "/" and i + 1 < n and text[i + 1] == "/":
+                while i < n and text[i] != "\n":
+                    i += 1
+            elif c == "/" and i + 1 < n and text[i + 1] == "*":
+                i += 2
+                while i + 1 < n and not (text[i] == "*" and text[i + 1] == "/"):
+                    i += 1
+                i += 2
+            else:
+                out.append(c)
+                i += 1
+    return "".join(out)
+
+with open(sys.argv[1], encoding="utf-8") as fh:
+    global_cfg = json.loads(strip_jsonc(fh.read()))
+rules = list(global_cfg["permission"]["bash"].items())
+
+with open(sys.argv[2], encoding="utf-8") as fh:
+    lines = fh.read().splitlines()
+
+in_fm = False
+in_bash = False
+for line in lines:
+    if line == "---":
+        if not in_fm:
+            in_fm = True
+            continue
+        break
+    if not in_fm:
+        continue
+    if re.match(r"^  bash:\s*$", line):
+        in_bash = True
+        continue
+    if in_bash:
+        if re.match(r"^  \S", line):
+            break
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        m = re.match(r'^"((?:[^"\\]|\\.)*)"\s*:\s*(allow|ask|deny)\s*(?:#.*)?$', stripped)
+        assert m, f"unparsed merger bash rule: {line}"
+        rules.append((bytes(m.group(1), "utf-8").decode("unicode_escape"), m.group(2)))
+
+def eval_cmd(cmd):
+    action = None
+    for pat, act in rules:
+        if fnmatch.fnmatchcase(cmd, pat):
+            action = act
+    return action
+
+expected_allow = [
+    'echo "---STATUS---"',
+    "printf '\\nEXIT_CODE=%s\\n' \"$?\"",
+    "git status --porcelain",
+    "git switch main",
+    "git switch feat/add-feature",
+    "git switch feat/fix-config",
+    "git switch feat/dark-mode",
+    "git merge --squash feat/add-feature",
+    "git merge --abort",
+    "git reset --merge",
+    'git commit -m "feat: add feature"',
+    "git branch -d feat/add-feature",
+    "git branch -D feat/add-feature",
+]
+expected_deny = [
+    "git branch -d main",
+    "git branch -d master",
+    "git branch -D main",
+    "git branch -D master",
+    "git branch -D -- main",
+    "git branch -D feat/x main",
+    "git switch -f main",
+    "git switch main -f",
+    "git switch -c feat/new",
+    "git switch -d HEAD~1",
+    "git push origin main",
+    "git reset --hard HEAD~1",
+    "git rebase main",
+    'git commit --amend -m "x"',
+    'git commit --no-verify -m "x"',
+    'git commit -n -m "x"',
+    "php artisan migrate",
+    "pnpm build",
+    "rm -f foo",
+    "git status > out.txt",
+]
+for cmd in expected_allow:
+    got = eval_cmd(cmd)
+    assert got == "allow", f"expected allow for {cmd!r}, got {got!r}"
+for cmd in expected_deny:
+    got = eval_cmd(cmd)
+    assert got == "deny", f"expected deny for {cmd!r}, got {got!r}"
+PY
           ;;
         *)
           fail "Unclassified Kilo agent stem in test_kilo_frontmatter_and_permissions: $stem"
