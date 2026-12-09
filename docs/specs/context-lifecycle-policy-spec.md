@@ -74,6 +74,7 @@ A fresh spawn must receive a compact `HANDOFF:` of at most 200 words projected f
 - `CONTRACTS` and `INVARIANTS` the new spawn must preserve.
 - `DECISIONS` already made, with their authority.
 - `OPEN` items and the next concrete target.
+- `FALSIFIED_PREMISE:` when a fresh spawn is triggered by `>= 2` same-symptom failures, recording the shared assumption disproved so the new context does not repeat it.
 - `.tool-output/kilo/` artifact handles (path, sha256, and at most a 3-line excerpt).
 - `COMMANDS` already discovered for test, coverage, typecheck, and lint.
 

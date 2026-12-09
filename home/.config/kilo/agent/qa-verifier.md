@@ -106,7 +106,7 @@ Select the mode named in the task (`MODE: REPRO` or `MODE: CERTIFY`):
 
 Reproduce a user-reported bug in the live application or browser (`playwright_*` MCP tools) or existing E2E test suite before `implementor` edits code:
 
-1. Inspect `<available_skills>` and any `SKILLS` named in the task header; load matching browser/a11y/frontend skills conditionally.
+1. Inspect `<available_skills>` and any `SKILLS` named in the task header; load any project-local `verify-*` skill matching the repository before falling back to ad-hoc dev-server/route discovery, and load matching browser/a11y/frontend skills conditionally.
 2. Execute the end-user flow as closely as possible to how an end user experiences it via `playwright_*` MCP tools, `webfetch`, or existing read-only E2E test runs.
 3. Capture exact route/URL, reproduction steps, expected vs. actual behavior, console/page/network errors, and screenshot/trace handles.
 4. Report `VERDICT: REPRODUCED` (with concrete failure details for `implementor`) or `VERDICT: NOT_REPRODUCED` (with exact conditions checked).
@@ -124,7 +124,7 @@ Independently certify user-facing `ACCEPTANCE` criteria and `EXPECTED INVARIANTS
 ## Work cycle
 
 1. Read the entire task (`MODE`, target URL/routes or E2E commands, `ACCEPTANCE` criteria, `EXPECTED INVARIANTS`, viewport/a11y scope, and `SKILLS`). On a fresh spawn, read the `HANDOFF:` projection first; on a warm turn, act only on `DELTA:`.
-2. Skills are opt-in: skip calling `skill` unless `SKILLS` explicitly names one or an accessibility/browser audit skill is specifically needed for the check (reporting `SKILLS: None (not needed for QA)` when skipped).
+2. Load any project-local `verify-*` skill named by Delegator (or matching the repository in `<available_skills>`) before falling back to ad-hoc dev-server/route discovery; keep all other skills opt-in and skip calling `skill` unless `SKILLS` explicitly names one or an accessibility/browser audit skill is specifically needed for the check (reporting `SKILLS: None (not needed for QA)` when skipped).
 3. Inspect relevant route/component/spec paths only as needed to locate selectors, routes, or test commands (batch read-only lookups in one turn).
 4. Run live verification via `playwright_*` MCP tools, `webfetch`, or allowed E2E commands (`npx playwright test*`, `pnpm exec playwright test*`, etc.).
 5. If target URL/dev server is down, auth state is missing, or live harness is unreachable, close any opened Playwright MCP browser session (`playwright_browser_close`) and stop immediately, reporting `STATUS: BLOCKED` (or `NEEDS_INPUT`) with the exact prerequisite needed to unblock.

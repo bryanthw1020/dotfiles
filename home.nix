@@ -571,6 +571,25 @@ in
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.agents/skills/persist-artifacts";
   home.file.".gemini/antigravity-cli/skills/persist-artifacts".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.agents/skills/persist-artifacts";
+  # Kilo Code skills (auto-discovered from ~/.agents/skills/* per kilo.jsonc).
+  home.file.".agents/skills/in-your-own-words".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.agents/skills/in-your-own-words";
+  home.file.".agents/skills/technical-writing".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.agents/skills/technical-writing";
+  home.file.".agents/skills/unslop".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.agents/skills/unslop";
+  home.file.".agents/skills/correct".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.agents/skills/correct";
+  home.file.".agents/skills/create-verification-skill".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.agents/skills/create-verification-skill";
+  home.file.".agents/skills/maintain-verification-skill".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.agents/skills/maintain-verification-skill";
+  home.file.".agents/skills/blast-radius".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.agents/skills/blast-radius";
+  home.file.".agents/skills/typescript-best-practices".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.agents/skills/typescript-best-practices";
+  home.file.".agents/skills/benchmark-checklist".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.agents/skills/benchmark-checklist";
 
   # Keep Pi's credential and runtime state local by linking only authored files and directories.
   home.file.".pi/agent/themes".source =

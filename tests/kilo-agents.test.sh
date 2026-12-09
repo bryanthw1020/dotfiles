@@ -141,8 +141,16 @@ test_kilo_frontmatter_and_permissions() {
         "Kilo $stem.md must have mode: subagent"
       assert_fm_matches "$fm" '^hidden:[[:space:]]+true[[:space:]]*$' \
         "Kilo $stem.md must have hidden: true"
-      assert_fm_matches "$fm" '^model:[[:space:]]+deepseek/deepseek-flash[[:space:]]*$' \
-        "Kilo $stem.md must pin model: deepseek/deepseek-flash"
+      case "$stem" in
+        architect|reviewer)
+          assert_fm_matches "$fm" '^model:[[:space:]]+kilo/openai/gpt-5\.4[[:space:]]*$' \
+            "Kilo $stem.md must pin model: kilo/openai/gpt-5.4"
+          ;;
+        *)
+          assert_fm_matches "$fm" '^model:[[:space:]]+deepseek/deepseek-flash[[:space:]]*$' \
+            "Kilo $stem.md must pin model: deepseek/deepseek-flash"
+          ;;
+      esac
       case "$stem" in
         architect|implementor|researcher|reviewer|test-laravel|test-js-ts|test-react-nextjs|test-vue-nuxt)
           assert_fm_matches "$fm" '^variant:[[:space:]]+high[[:space:]]*$' \
@@ -445,6 +453,9 @@ test_kilo_jsonc_and_mcp_optimization() {
     assert_contains "$kilo_jsonc" "\"$cmd\": \"allow\"" \
       "kilo.jsonc must allowlist Laravel test command \"$cmd\""
   done
+
+  assert_contains "$kilo_jsonc" '"model": "deepseek/deepseek-flash"' \
+    "kilo.jsonc default model must pin deepseek/deepseek-flash"
 
   assert_contains "$kilo_jsonc" '"agent": {' \
     "kilo.jsonc must use V1 singular agent key so Kilo preserves variant"
@@ -821,6 +832,84 @@ PY
   pass "Antigravity settings.json read-only branch allow, main/master delete deny, and ask fallback verified"
 }
 
+test_kilo_skills_and_pstack_contracts() {
+  local skills_dir home_nix_content skill_file fm skill_name em_dash gemini_skills_lines
+  local delegator implementor architect reviewer qa_verifier ctx_spec unslop_md global_skills_md
+  skills_dir="$ROOT/home/.agents/skills"
+  home_nix_content=$(cat "$HOME_NIX")
+  em_dash=$(printf '\342\200\224')
+
+  local manual_skills="in-your-own-words unslop correct create-verification-skill maintain-verification-skill"
+  local auto_skills="persist-artifacts technical-writing typescript-best-practices benchmark-checklist blast-radius"
+
+  for skill_name in $manual_skills $auto_skills; do
+    skill_file="$skills_dir/$skill_name/SKILL.md"
+    [ -f "$skill_file" ] || fail "missing skill file: $skill_file"
+    has_valid_frontmatter_fences "$skill_file" \
+      || fail "Skill $skill_name/SKILL.md missing valid frontmatter fences"
+    fm=$(extract_frontmatter "$skill_file")
+    assert_fm_matches "$fm" "^name:[[:space:]]+$skill_name[[:space:]]*$" \
+      "Skill $skill_name/SKILL.md frontmatter name must match $skill_name"
+    assert_fm_matches "$fm" '^description:[[:space:]]+[^[:space:]]+' \
+      "Skill $skill_name/SKILL.md missing non-empty description"
+
+    if grep -Fq "$em_dash" "$skill_file"; then
+      fail "forbidden em dash found in $skill_file"
+    fi
+
+    assert_contains "$home_nix_content" "\".agents/skills/$skill_name\"" \
+      "home.nix missing .agents/skills/$skill_name symlink"
+  done
+
+  for skill_name in $manual_skills; do
+    fm=$(extract_frontmatter "$skills_dir/$skill_name/SKILL.md")
+    assert_fm_matches "$fm" '^disable-model-invocation:[[:space:]]+true[[:space:]]*$' \
+      "Manual skill $skill_name/SKILL.md must set disable-model-invocation: true"
+  done
+
+  for skill_name in $auto_skills; do
+    fm=$(extract_frontmatter "$skills_dir/$skill_name/SKILL.md")
+    assert_fm_not_matches "$fm" '^disable-model-invocation:' \
+      "Auto-detect skill $skill_name/SKILL.md must not set disable-model-invocation"
+  done
+
+  # Verify no new .gemini/ skill symlinks were added beyond persist-artifacts (2).
+  gemini_skills_lines=$(printf '%s\n' "$home_nix_content" | grep -Ec 'home\.file\."\.gemini/(config|antigravity-cli)/skills/')
+  [ "$gemini_skills_lines" -eq 2 ] \
+    || fail "home.nix must keep exactly 2 .gemini skill symlinks (persist-artifacts only), got $gemini_skills_lines"
+  assert_contains "$home_nix_content" 'home.file.".gemini/config/skills/persist-artifacts"' \
+    "home.nix missing existing .gemini/config/skills/persist-artifacts symlink"
+  assert_contains "$home_nix_content" 'home.file.".gemini/antigravity-cli/skills/persist-artifacts"' \
+    "home.nix missing existing .gemini/antigravity-cli/skills/persist-artifacts symlink"
+
+  global_skills_md="$ROOT/docs/global-skills.md"
+  [ -f "$global_skills_md" ] || fail "missing $global_skills_md"
+  if grep -Fq "$em_dash" "$global_skills_md"; then
+    fail "forbidden em dash found in $global_skills_md"
+  fi
+
+  delegator=$(cat "$KILO_DIR/delegator.md")
+  implementor=$(cat "$KILO_DIR/implementor.md")
+  architect=$(cat "$KILO_DIR/architect.md")
+  reviewer=$(cat "$KILO_DIR/reviewer.md")
+  qa_verifier=$(cat "$KILO_DIR/qa-verifier.md")
+  ctx_spec=$(cat "$CTX_SPEC")
+  unslop_md=$(cat "$skills_dir/unslop/SKILL.md")
+
+  assert_contains "$delegator" 'FALSIFIED_PREMISE:' "Kilo delegator.md missing FALSIFIED_PREMISE:"
+  assert_contains "$implementor" 'FALSIFIED_PREMISE:' "Kilo implementor.md missing FALSIFIED_PREMISE:"
+  assert_contains "$ctx_spec" 'FALSIFIED_PREMISE:' "context-lifecycle-policy-spec.md missing FALSIFIED_PREMISE:"
+  assert_contains "$delegator" 'verify-*' "Kilo delegator.md missing verify-* routing"
+  assert_contains "$qa_verifier" 'verify-*' "Kilo qa-verifier.md missing verify-* loading"
+  assert_contains "$architect" 'blast-radius' "Kilo architect.md missing blast-radius"
+  assert_contains "$reviewer" 'blast-radius' "Kilo reviewer.md missing blast-radius"
+  assert_contains "$implementor" 'subtract-before-you-add' "Kilo implementor.md missing subtract-before-you-add"
+  assert_contains "$implementor" 'benchmark-checklist' "Kilo implementor.md missing benchmark-checklist"
+  assert_contains "$unslop_md" 'Use a plain dash "-"' "unslop/SKILL.md Rule 13 must allow plain dash -"
+
+  pass "Kilo skills, disable-model-invocation policy, home.nix wiring, and pstack prompt contracts verified"
+}
+
 test_kilo_frontmatter_and_permissions
 test_kilo_jsonc_and_mcp_optimization
 test_laravel_parallel_contracts
@@ -829,3 +918,4 @@ test_delegator_task_allowlist_parity
 test_antigravity_mirror_parity
 test_antigravity_settings_permissions
 test_global_hygiene_and_nix_wiring
+test_kilo_skills_and_pstack_contracts

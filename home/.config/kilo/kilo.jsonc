@@ -365,7 +365,7 @@
     }
   },
   "small_model": "kilo/xiaomi/mimo-v2.6-flash",
-  "model": "kilo/deepseek/deepseek-v4.1-flash-1017",
+  "model": "deepseek/deepseek-flash",
   "agent": {
     "orchestrator": {
       "disable": true

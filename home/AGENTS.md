@@ -1,6 +1,6 @@
 # Global agent instructions
 
-- Always restate in your own words what you think the user's goals are and what problem they're trying to solve and let user confirm before starting any task.
+- Before starting non-trivial or ambiguous tasks, primary user-facing agents should restate the user's goals and the problem in their own words and confirm before editing (skip for trivial edits or when an agent's own Fast-Track workflow defines stricter gating).
 - Never use the em dash "—". Use plain dash "-" instead
 - When writing commit messages, NEVER auto-add your agent name as co-author
 - Never manually modify CHANGELOG.md files or any files that are marked as auto-generated
@@ -12,13 +12,13 @@
 - When end-to-end testing a product, be picky about the UI you see and be obsessed with pixel perfection.
   If something clearly looks off, even if it is not directly related to what you are doing, try to get it fixed along the way.
 - Apply that same high standard to engineering excellence: lint, test failures, and test flakiness.
-  If you see one, even if it is not caused by what you are working on right now, still get it fixed.
+  If you see a localized one in touched flows, fix it along the way (log larger unrelated issues instead of derailing the task).
 - Before using "dynamic workflows", "ultra code" or any harness feature that immediately spawns a large swarm of subagents, always explain the tradeoffs and ask the user for explicit approval.
 - Never leave background processes, dev servers, watchers, or headless browsers running after a task ends (including on failure/blocked). Run test runners in non-watch mode; when a temporary server is needed for verification, run the server and check inside one shell command with a `trap 'pkill -TERM -P "$PID" 2>/dev/null || true; kill -TERM "$PID" 2>/dev/null || true; wait "$PID" 2>/dev/null || true' EXIT INT TERM` teardown (or record any cross-turn temp PID in `/tmp/agent-procs-$(id -u)/<session>.pids` and stop it before reporting).
 
 ## Maintaining this file
 
-Keep this file for knowledge useful to almost every future agent session in this project.
-Do not repeat what the codebase already shows; point to the authoritative file or command instead.
+Keep this file for universal cross-project rules useful across every workspace and agent runtime.
+Put repo-specific notes in that repo's `AGENTS.md`, and do not duplicate guidance already owned by always-active skills or tooling.
 Prefer rewriting or pruning existing entries over appending new ones.
-When updating this file, preserve this bar for all agents and keep entries concise.
+Keep entries concise so global context overhead stays low.
