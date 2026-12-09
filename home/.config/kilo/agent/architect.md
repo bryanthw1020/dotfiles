@@ -3,7 +3,7 @@ description: Internal read-only technical architect and design-spec subagent for
 mode: subagent
 hidden: true
 color: "#7C3AED"
-model: kilo/openai/gpt-5.4
+model: kilo/google/gemini-4-neon
 variant: high
 permission:
   edit: deny

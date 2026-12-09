@@ -3,7 +3,7 @@ description: Internal pragmatic, bug-focused code, security, and test-review sub
 mode: subagent
 hidden: true
 color: "#D97706"
-model: kilo/openai/gpt-5.4
+model: kilo/google/gemini-4-hydrogen
 variant: high
 permission:
   edit: deny

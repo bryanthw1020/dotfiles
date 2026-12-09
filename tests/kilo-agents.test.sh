@@ -142,9 +142,13 @@ test_kilo_frontmatter_and_permissions() {
       assert_fm_matches "$fm" '^hidden:[[:space:]]+true[[:space:]]*$' \
         "Kilo $stem.md must have hidden: true"
       case "$stem" in
-        architect|reviewer)
-          assert_fm_matches "$fm" '^model:[[:space:]]+kilo/openai/gpt-5\.4[[:space:]]*$' \
-            "Kilo $stem.md must pin model: kilo/openai/gpt-5.4"
+        architect)
+          assert_fm_matches "$fm" '^model:[[:space:]]+kilo/google/gemini-4-neon[[:space:]]*$' \
+            "Kilo $stem.md must pin model: kilo/google/gemini-4-neon"
+          ;;
+        reviewer)
+          assert_fm_matches "$fm" '^model:[[:space:]]+kilo/google/gemini-4-hydrogen[[:space:]]*$' \
+            "Kilo $stem.md must pin model: kilo/google/gemini-4-hydrogen"
           ;;
         *)
           assert_fm_matches "$fm" '^model:[[:space:]]+deepseek/deepseek-flash[[:space:]]*$' \
