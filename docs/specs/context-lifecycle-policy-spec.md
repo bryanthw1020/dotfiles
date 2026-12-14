@@ -155,10 +155,10 @@ Arm B's `13` recomputed `CONTEXT` bands were all `GREEN` (`ps` max `25`, no `AMB
 
 ## Optional Kilo harness hooks
 
-These hooks are configured in `home/.config/kilo/kilo.jsonc` (`"compaction": { "auto": true, "prune": true }`, `agent.<role>.steps`, and default `experimental.openTelemetry`).
+These hooks are configured in `home/.config/kilo/kilo.jsonc` (`"compaction": { "auto": true, "prune": false }`, `agent.<role>.steps`, and default `experimental.openTelemetry`).
 
 - **Exact `tokens` telemetry override:** when the harness exposes context-token usage, pass it as `tokens=<n>` in the task header or `CONTEXT:` line and band by percentage instead of PS.
-- **`compaction.auto` / `prune` / `reserved`:** `kilo.jsonc` enables `compaction: { auto: true, prune: true }` plus buffered per-agent `steps:` circuit-breakers (`implementor: 225`, `test-*: 130`, `explore: 60`; read-only/`merger` roles equal `roleTurnCap`) as a mechanical safety net. When compaction fires, treat the context as `RED` and re-project the Run State into a `HANDOFF:`.
+- **`compaction.auto` / `prune` / `reserved`:** `kilo.jsonc` sets `compaction: { auto: true, prune: false }` plus buffered per-agent `steps:` circuit-breakers (`implementor: 225`, `test-*: 130`, `explore: 60`; read-only/`merger` roles equal `roleTurnCap`) as a mechanical safety net. Keeping `auto: true` guards against hard overflows, while disabling Kilo's default tool-output pruning (`prune: false`) prevents mid-session history mutation from invalidating DeepSeek's 50:1 prompt cache at a net loss. When compaction fires, treat the context as `RED` and re-project the Run State into a `HANDOFF:`.
 - **`experimental.openTelemetry`:** `home/.config/kilo/kilo.jsonc` no longer sets it to `false`, so the schema default (`true`) applies. Actual OTLP export still requires `OTEL_EXPORTER_OTLP_ENDPOINT` (for example `http://localhost:4318`); add `OTEL_BSP_SCHEDULE_DELAY=1000` for short `kilo run` sessions so spans flush before exit. Telemetry may capture prompts, tool I/O, and file paths, so treat endpoints and exports as sensitive, disable export while handling secrets, and review provider retention before enabling a remote collector.
 
 ## Evaluation plan

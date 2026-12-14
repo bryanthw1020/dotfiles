@@ -468,8 +468,8 @@ test_kilo_jsonc_and_mcp_optimization() {
   [ -n "$compaction_block" ] || fail "kilo.jsonc missing compaction block"
   assert_contains "$compaction_block" '"auto": true' \
     "kilo.jsonc compaction must set auto: true"
-  assert_contains "$compaction_block" '"prune": true' \
-    "kilo.jsonc compaction must set prune: true"
+  assert_contains "$compaction_block" '"prune": false' \
+    "kilo.jsonc compaction must set prune: false to preserve prompt cache"
 
   for spec_doc_file in "$KILO_JSONC" "$SPEC_DOC"; do
     if grep -Fq '7.8.8' "$spec_doc_file"; then

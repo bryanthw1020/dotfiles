@@ -366,7 +366,9 @@
   },
   "compaction": {
     "auto": true,
-    "prune": true
+    // Disable tool-output pruning: mutating historical tool outputs breaks
+    // prefix stability and busts DeepSeek's 50:1 prompt cache at a net loss.
+    "prune": false
   },
   "small_model": "kilo/xiaomi/mimo-v2.6-flash",
   "model": "deepseek/deepseek-flash",
