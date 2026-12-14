@@ -2,6 +2,7 @@
   "altScreenMode": "always",
   "toolPermission": "proceed-in-sandbox",
   "enableTerminalSandbox": true,
+  "allowNonWorkspaceAccess": false,
   "showFeedbackSurvey": false,
   "permissions": {
     "allow": [
