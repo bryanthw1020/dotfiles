@@ -98,7 +98,7 @@ assert_mcp_disabled() {
 }
 
 test_kilo_frontmatter_and_permissions() {
-  local file stem fm denied_tool
+  local file stem fm denied_tool expected_steps
   local count=0
 
   for file in "$KILO_DIR"/*.md; do
@@ -168,6 +168,20 @@ test_kilo_frontmatter_and_permissions() {
           fail "Unexpected Kilo subagent stem for variant check: $stem"
           ;;
       esac
+      case "$stem" in
+        architect) expected_steps=40 ;;
+        reviewer) expected_steps=60 ;;
+        implementor) expected_steps=225 ;;
+        qa-verifier) expected_steps=180 ;;
+        researcher) expected_steps=55 ;;
+        merger) expected_steps=25 ;;
+        test-*) expected_steps=130 ;;
+        *) fail "Unexpected Kilo subagent stem for steps check: $stem" ;;
+      esac
+      assert_fm_matches "$fm" "^steps:[[:space:]]+${expected_steps}[[:space:]]*$" \
+        "Kilo $stem.md must pin steps: $expected_steps"
+      assert_fm_literal "$fm" '"kilo-playwright_*": deny' \
+        "Kilo $stem.md must deny kilo-playwright_*"
       assert_fm_matches "$fm" '^  task:[[:space:]]+deny[[:space:]]*$' \
         "Kilo $stem.md must set task: deny"
       assert_fm_matches "$fm" '^  question:[[:space:]]+deny[[:space:]]*$' \
@@ -200,6 +214,14 @@ test_kilo_frontmatter_and_permissions() {
             assert_fm_literal "$fm" '"*>*": deny' \
               "Read-only Kilo $stem.md must deny *>* redirection"
           fi
+          case "$stem" in
+            architect|reviewer)
+              for denied_tool in '"laravel-boost_*": deny' '"nuxt_*": deny' '"nuxt-ui_*": deny'; do
+                assert_fm_literal "$fm" "$denied_tool" \
+                  "Kilo $stem.md must deny $denied_tool"
+              done
+              ;;
+          esac
           ;;
         implementor|test-*)
           assert_fm_literal "$fm" '"git switch main*": deny' \
@@ -438,9 +460,16 @@ extract_jsonc_block() {
 }
 
 test_kilo_jsonc_and_mcp_optimization() {
-  local kilo_jsonc github_block rea_block orchestrator_block explore_block kilo_lines agy_lines deny_rule spec_doc_file
+  local kilo_jsonc compaction_block github_block rea_block orchestrator_block explore_block kilo_lines agy_lines deny_rule spec_doc_file
   [ -f "$KILO_JSONC" ] || fail "missing $KILO_JSONC"
   kilo_jsonc=$(cat "$KILO_JSONC")
+
+  compaction_block=$(extract_jsonc_block "compaction" "$KILO_JSONC")
+  [ -n "$compaction_block" ] || fail "kilo.jsonc missing compaction block"
+  assert_contains "$compaction_block" '"auto": true' \
+    "kilo.jsonc compaction must set auto: true"
+  assert_contains "$compaction_block" '"prune": true' \
+    "kilo.jsonc compaction must set prune: true"
 
   for spec_doc_file in "$KILO_JSONC" "$SPEC_DOC"; do
     if grep -Fq '7.8.8' "$spec_doc_file"; then
@@ -475,6 +504,8 @@ test_kilo_jsonc_and_mcp_optimization() {
     "kilo.jsonc agent.explore must pin model: deepseek/deepseek-flash"
   assert_contains "$explore_block" '"variant": "low"' \
     "kilo.jsonc agent.explore must set variant: low under V1 agent key"
+  assert_contains "$explore_block" '"steps": 60' \
+    "kilo.jsonc agent.explore must set steps: 60 under V1 agent key"
   for deny_rule in \
     '"edit": "deny"' \
     '"write": "deny"' \
@@ -483,6 +514,7 @@ test_kilo_jsonc_and_mcp_optimization() {
     '"laravel-boost_*": "deny"' \
     '"rea_*": "deny"' \
     '"playwright_*": "deny"' \
+    '"kilo-playwright_*": "deny"' \
     '"github_*": "deny"' \
     '"php artisan *": "deny"' \
     '"XDEBUG_MODE=off *": "deny"' \
@@ -610,18 +642,21 @@ test_context_lifecycle_contracts() {
   for row in \
     '| `explore` | 100 | 0 | 40 |' \
     '| `researcher` | 140 | 1 | 55 |' \
-    '| `architect` | 180 | 1 | 60 |' \
+    '| `architect` | 180 | 0 | 40 |' \
     '| `test-js-ts` | 200 | 2 + 1 warm `COMMIT_ONLY` unless `RED` | 90 |' \
     '| `test-laravel` | 200 | 2 + 1 warm `COMMIT_ONLY` unless `RED` | 90 |' \
     '| `test-react-nextjs` | 200 | 2 + 1 warm `COMMIT_ONLY` unless `RED` | 90 |' \
     '| `test-vue-nuxt` | 200 | 2 + 1 warm `COMMIT_ONLY` unless `RED` | 90 |' \
-    '| `implementor` | 220 | 2 | 100 |' \
-    '| `reviewer` | 220 | 3 for narrow `RECHECK:` on small diffs / 0 across unrelated slices | 100 |' \
+    '| `implementor` | 220 | 1 | 100 |' \
+    '| `reviewer` | 220 | 0 (fresh `RECHECK:` on fix commit range) | 60 |' \
     '| `qa-verifier` | 360 | 1 same-mode / 0 cross-mode (`REPRO` to `CERTIFY` always fresh) | 180 |' \
     '| `merger` | 80 | 0 | 25 |'
   do
     assert_contains "$spec" "$row" "context spec role matrix missing row: $row"
   done
+
+  assert_contains "$spec" 'cumulative across the entire `task_id` lifetime' \
+    "context spec must require cumulative task_id lifetime counters"
 
   for row in 'HANDOFF:' 'CONTEXT:' 'roleMaxReuse' 'roleTurnCap' 'semantic distance' 'Context Pressure'; do
     assert_contains "$delegator" "$row" "Kilo delegator.md missing context lifecycle marker: $row"
@@ -630,20 +665,23 @@ test_context_lifecycle_contracts() {
     "Kilo delegator.md must document the calibrated PS formula"
   assert_contains "$delegator" 'recompute `ps`/`band`' \
     "Kilo delegator.md must require deterministic ps/band recomputation"
-  assert_contains "$delegator" 'CTX: reuse=<n>|ps=<band>|elapsed=<m>m' \
-    "Kilo delegator.md Run State TASKS line must record CTX reuse/ps/elapsed"
+  assert_contains "$delegator" 'CTX: reuse=<n>|turns=<cum>|ps=<band>|elapsed=<m>m' \
+    "Kilo delegator.md Run State TASKS line must record CTX reuse/turns/ps/elapsed"
   assert_contains "$delegator" 'explore` 0 reuse/40 turn cap' \
     "Kilo delegator.md must record the explore reuse cap"
   for row in \
-    '`architect` 1/60' \
+    '`architect` 0/40' \
     '`researcher` 1/55' \
     '`qa-verifier` 1 same-mode or 0 cross-mode (`REPRO` to `CERTIFY` always fresh)/180' \
-    '`implementor` 2/100' \
+    '`implementor` 1/100' \
     '`test-*` 2+1 warm `COMMIT_ONLY` unless `RED`/90' \
-    '`reviewer` 3 narrow `RECHECK` or 0 unrelated/100' \
-    '`merger` 0/25'
+    '`reviewer` 0 (fresh `RECHECK`)/60' \
+    '`merger` 0/25' \
+    'accumulate `turns`' \
+    'Before dispatching `architect`' \
+    'Batch `qa-verifier` (`CERTIFY`) once per cohesive feature'
   do
-    assert_contains "$delegator" "$row" "Kilo delegator.md role cap mismatch: $row"
+    assert_contains "$delegator" "$row" "Kilo delegator.md role cap or optimization mismatch: $row"
   done
 
   context_lines=$(grep -Fc 'CONTEXT: turns=' "$KILO_DIR/delegator.md")
@@ -665,9 +703,9 @@ test_context_lifecycle_contracts() {
       || fail "Kilo $stem.md must retain the 60-line / 400-word report cap"
   done
 
-  assert_agent_lifecycle_caps architect 180 60
+  assert_agent_lifecycle_caps architect 180 40
   assert_agent_lifecycle_caps implementor 220 100
-  assert_agent_lifecycle_caps reviewer 220 100
+  assert_agent_lifecycle_caps reviewer 220 60
   assert_agent_lifecycle_caps qa-verifier 360 180
   assert_agent_lifecycle_caps merger 80 25
   assert_agent_lifecycle_caps researcher 140 55
@@ -675,6 +713,19 @@ test_context_lifecycle_contracts() {
   assert_agent_lifecycle_caps test-laravel 200 90
   assert_agent_lifecycle_caps test-react-nextjs 200 90
   assert_agent_lifecycle_caps test-vue-nuxt 200 90
+
+  for stem in implementor qa-verifier researcher test-js-ts test-laravel test-react-nextjs test-vue-nuxt; do
+    assert_contains "$(cat "$KILO_DIR/$stem.md")" 'across the entire `task_id` lifetime' \
+      "Kilo $stem.md must enforce cumulative task_id lifetime CONTEXT counters"
+    assert_contains "$(cat "$KILO_DIR/$stem.md")" 'never reset' \
+      "Kilo $stem.md must forbid resetting cumulative CONTEXT counters"
+  done
+  assert_contains "$(cat "$KILO_DIR/qa-verifier.md")" 'batched `playwright_browser_run_code` scripts' \
+    "Kilo qa-verifier.md must enforce batched playwright_browser_run_code verification"
+  assert_contains "$(cat "$KILO_DIR/implementor.md")" 'batched `playwright_browser_run_code` smoke check' \
+    "Kilo implementor.md must enforce lean batched playwright_browser_run_code smoke check"
+  assert_contains "$(cat "$KILO_DIR/reviewer.md")" 'Inspect `--stat` first' \
+    "Kilo reviewer.md must require --stat inspection before scoped diffs"
 
   assert_contains "$(cat "$SPEC_DOC")" '## Context Lifecycle' \
     "architecture spec must document the Context Lifecycle section"
@@ -907,7 +958,24 @@ test_kilo_skills_and_pstack_contracts() {
   assert_contains "$qa_verifier" 'verify-*' "Kilo qa-verifier.md missing verify-* loading"
   assert_contains "$architect" 'blast-radius' "Kilo architect.md missing blast-radius"
   assert_contains "$reviewer" 'blast-radius' "Kilo reviewer.md missing blast-radius"
-  assert_contains "$implementor" 'subtract-before-you-add' "Kilo implementor.md missing subtract-before-you-add"
+  assert_contains "$architect" 'subtract before adding' "Kilo architect.md missing subtract-before-adding slicing guidance"
+  assert_contains "$implementor" 'subtract before adding' "Kilo implementor.md missing subtract-before-adding guidance"
+  assert_contains "$reviewer" 'parallel legacy paths' "Kilo reviewer.md missing leftover parallel legacy paths check"
+  local principle_slug agent_text
+  for principle_slug in \
+    subtract-before-you-add \
+    migrate-callers-then-delete-legacy-apis \
+    explain-the-number \
+    model-the-domain \
+    boundary-discipline \
+    make-operations-idempotent \
+    minimize-reader-load
+  do
+    for agent_text in "$delegator" "$architect" "$implementor" "$reviewer"; do
+      assert_not_contains "$agent_text" "\`$principle_slug\`" \
+        "Kilo agent prompt must not backtick non-skill principle $principle_slug"
+    done
+  done
   assert_contains "$implementor" 'benchmark-checklist' "Kilo implementor.md missing benchmark-checklist"
   assert_contains "$unslop_md" 'Use a plain dash "-"' "unslop/SKILL.md Rule 13 must allow plain dash -"
 

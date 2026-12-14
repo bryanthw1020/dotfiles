@@ -5,6 +5,7 @@ hidden: true
 color: "#00DC82"
 model: deepseek/deepseek-flash
 variant: high
+steps: 130
 permission:
   task: deny
   question: deny
@@ -32,6 +33,7 @@ permission:
   "nuxt-ui_*": allow
   "rea_*": deny
   "playwright_*": deny
+  "kilo-playwright_*": deny
   "github_*": deny
   "laravel-boost_*": deny
   edit:
@@ -100,8 +102,8 @@ On-demand specialist for dedicated Vue 3 and Nuxt test-writing and coverage-back
 ## Context lifecycle
 
 - **`HANDOFF:` vs `DELTA:`/`COMMIT_ONLY:`:** on a fresh spawn, read the at most 200-word `HANDOFF` first and skip files it already summarizes; on a warm `task_id`, act only on `DELTA:` (or `COMMIT_ONLY:` staging) and re-read only changed `path:line` targets.
-- **Sizing caps:** use line-ranged `read` (`offset`/`limit`) on large files, stop at 50 search hits, send large command/coverage output to an unstaged `.tool-output/kilo/<task>-<timestamp>.log` (never staged or committed) and read back only relevant lines, and cap discovery at 2 turns with parallel batching.
-- **Score and bands:** `PS = round(100 * (turns + 2*reads + cmds + 3*diff + 5*fails) / roleCap)`; derive `band` mechanically (`GREEN < 50`, `AMBER 50-74`, `RED >= 75`) unless `tokens != na`, then band by the effective token budget (`GREEN < min(180k, 45% window)`, `AMBER` up to `min(250k, 65% window)`, `RED` at/above). At `AMBER` batch remaining test files into one runner invocation and finish the slice; at `RED` keep verified passing files (or revert unverified edits), set `STATUS: DONE_WITH_CONCERNS`, and emit a `HANDOFF:` summary. This role uses `roleCap 200`, `roleMaxReuse 2` plus one warm `COMMIT_ONLY` unless `RED`, and `roleTurnCap 90`.
+- **Sizing caps:** use `grep` + line-ranged `read` (`offset`/`limit`) on files over 300 lines, stop at 50 search hits, send large command/coverage output to an unstaged `.tool-output/kilo/<task>-<timestamp>.log` (never staged or committed) and read back only relevant lines, and cap discovery at 2 turns with parallel batching.
+- **Score and bands:** `PS = round(100 * (turns + 2*reads + cmds + 3*diff + 5*fails) / roleCap)` using cumulative counters across the entire `task_id` lifetime (never reset on warm `DELTA:` or `COMMIT_ONLY:` resume); derive `band` mechanically (`GREEN < 50`, `AMBER 50-74`, `RED >= 75`) unless `tokens != na`, then band by the effective token budget (`GREEN < min(180k, 45% window)`, `AMBER` up to `min(250k, 65% window)`, `RED` at/above). At `AMBER` batch remaining test files into one runner invocation and finish the slice; at `RED` keep verified passing files (or revert unverified edits), set `STATUS: DONE_WITH_CONCERNS`, and emit a `HANDOFF:` summary. This role uses `roleCap 200`, `roleMaxReuse 2` plus one warm `COMMIT_ONLY` unless `RED`, and `roleTurnCap 90`.
 
 ## Minimum 80% Line Coverage Requirement
 

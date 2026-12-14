@@ -6,7 +6,7 @@ This spec defines how Delegator budgets, measures, and hands off the context win
 
 ## Context Pressure Score
 
-Each subagent tracks a Context Pressure Score (PS) from the five counters it reports on its `CONTEXT:` line. A fresh spawn resets every counter to `0`.
+Each subagent tracks a Context Pressure Score (PS) from the five counters it reports on its `CONTEXT:` line. Counters (`turns`, `reads`, `cmds`, `diff`, `fails`) are cumulative across the entire `task_id` lifetime: on every warm resume, subagents add prior turns' totals before computing `ps` and `band`, resetting counters to `0` ONLY on a fresh spawn. Delegator also tracks `reuse` and cumulative `turns` independently in Run State `CTX:` so a counter-resetting subagent cannot bypass `roleMaxReuse` or `roleTurnCap`.
 
 ```text
 PS = round(100 * (turns + 2*reads + cmds + 3*diff + 5*fails) / roleCap)
@@ -78,10 +78,10 @@ A fresh spawn must receive a compact `HANDOFF:` of at most 200 words projected f
 - `.tool-output/kilo/` artifact handles (path, sha256, and at most a 3-line excerpt).
 - `COMMANDS` already discovered for test, coverage, typecheck, and lint.
 
-Warm reuses do not repeat the handoff. They receive only:
+Warm reuses do not repeat the handoff; fresh `reviewer` fix re-checks use `RECHECK:`. They receive only:
 
 - `DELTA:` what changed since the previous turn (commit, paths, `path:line`), so an `implementor` or `test-*` does not re-read files.
-- `RECHECK:` the prior `BLOCKING` items and fix commit range, so a `reviewer` audits only the fix and obvious regressions.
+- `RECHECK:` the prior `BLOCKING` items and fix commit range passed on a **fresh `reviewer` spawn** (`roleMaxReuse 0`), avoiding Gemini's ~5-minute implicit cache-TTL cold-resume penalty while still auditing only the fix and obvious regressions.
 
 ## Hard in-subagent context sizing and capping
 
@@ -102,23 +102,23 @@ CONTEXT: turns=<n> | reads=<n> | cmds=<n> | diff=<n> | fails=<n> | ps=<0-100+> |
 
 ## Role-by-role reuse matrix
 
-`roleCap` is the PS divisor, `roleMaxReuse` is the number of warm reuse turns allowed before a mandatory fresh spawn, and `roleTurnCap` is the maximum total turns in one context.
+`roleCap` is the PS divisor, `roleMaxReuse` is the number of warm reuse turns allowed before a mandatory fresh spawn, and `roleTurnCap` is the soft context-rotation / graceful `RED` wrap-up threshold while tools remain active. Hard `steps:` in Kilo agent frontmatter (and `agent.explore.steps` in `kilo.jsonc`) acts as a separate runaway circuit-breaker (`implementor: 225`, `test-*: 130`, `explore: 60`; read-only and `merger` roles match `roleTurnCap`: `architect: 40`, `reviewer: 60`, `researcher: 55`, `qa-verifier: 180`, `merger: 25`).
 
 | Role | `roleCap` | `roleMaxReuse` | `roleTurnCap` |
 | --- | --- | --- | --- |
 | `explore` | 100 | 0 | 40 |
 | `researcher` | 140 | 1 | 55 |
-| `architect` | 180 | 1 | 60 |
+| `architect` | 180 | 0 | 40 |
 | `test-js-ts` | 200 | 2 + 1 warm `COMMIT_ONLY` unless `RED` | 90 |
 | `test-laravel` | 200 | 2 + 1 warm `COMMIT_ONLY` unless `RED` | 90 |
 | `test-react-nextjs` | 200 | 2 + 1 warm `COMMIT_ONLY` unless `RED` | 90 |
 | `test-vue-nuxt` | 200 | 2 + 1 warm `COMMIT_ONLY` unless `RED` | 90 |
-| `implementor` | 220 | 2 | 100 |
-| `reviewer` | 220 | 3 for narrow `RECHECK:` on small diffs / 0 across unrelated slices | 100 |
+| `implementor` | 220 | 1 | 100 |
+| `reviewer` | 220 | 0 (fresh `RECHECK:` on fix commit range) | 60 |
 | `qa-verifier` | 360 | 1 same-mode / 0 cross-mode (`REPRO` to `CERTIFY` always fresh) | 180 |
 | `merger` | 80 | 0 | 25 |
 
-`explore` and `merger` are stateless by design: every lookup or integration run is a fresh spawn because their reuse cap is `0` (`explore` returns only `INVESTIGATE`/`REVIEW` facts; `merger` performs one local `MERGE` run).
+`explore`, `architect`, `reviewer`, and `merger` are stateless by design (`roleMaxReuse` `0`): `explore`, `architect`, and `merger` always run fresh single-shot tasks (`explore` returns `INVESTIGATE`/`REVIEW`, `architect` designs once from pre-digested facts, `merger` performs one local `MERGE` run), while `reviewer` spawns fresh even on `RECHECK:` so Gemini models do not replay cold uncached context after ~5-minute cache TTL expiry.
 
 ## Empirical Calibration
 
@@ -147,12 +147,18 @@ Arm B's `13` recomputed `CONTEXT` bands were all `GREEN` (`ps` max `25`, no `AMB
 
 **Earlier 3-task pilot (superseded).** The prior 3-task pilot produced 17,332 traces / 301 logs (Arm A) versus 15,999 traces / 298 logs (Arm B) with 6/6 exits and verifications passing; it is retained only as provenance for the runner and fail-closed verification work, and the 10-task benchmark above supersedes it as the primary controlled A/B record. That pilot had earlier caught self-reporting drift (`ps=95/100` paired with `band=GREEN`), which is why `PS` uses only the five visible `CONTEXT:` counters and why Delegator and `eval_metrics.py` recompute `ps` and `band` from them.
 
+**Dec 10-13 post-optimization recalibration.** Across `119` sessions created Dec 10-13 (`829.72M` tokens, `$18.11` deduplicated `session.cost`, `0` compactions), `qa-verifier` dropped from `118` baseline p50 turns to `67` messages p50 (`0` breaches of `roleTurnCap 180`), while three remaining drivers stood out:
+
+- `implementor` (`551.1M` tokens, `66.4%` of tokens): `10/22` sessions exceeded `100` messages and `7/22` hit `>=200k` context, including one `u=15` / `751`-message outlier (`283.7M` tokens, `645k` peak) because `CONTEXT:` counters reset to `0` on warm resumes. Tightened `implementor` `roleMaxReuse` from `2` to `1`, made `CONTEXT:` counters explicitly cumulative across `task_id` lifetimes (paired with independent Delegator tracking), and added a hard `steps: 225` circuit-breaker while keeping `roleTurnCap 100` to rotate heavy Turn 1s cleanly between turns without aborting legitimate >100-step slices mid-edit.
+- `reviewer` (`gemini-4-hydrogen`, `$8.22` = `45.4%` of spend): `$2.16` (`26.3%` of reviewer cost) came from pure cold-cache warm resumes after `>=5m` gaps (`cr=0`, `63k-212k` uncached input). Switched `reviewer` to `roleMaxReuse 0` (fresh `RECHECK:` spawns) with `steps: 60`.
+- `architect` (`gemini-4-neon`, `$3.93` = `21.7%` of spend across `6` sessions): read `1.22 MB` directly on `gemini-4-neon`. Pre-digesting inputs through `explore` (`deepseek-flash`) first lowers `architect` direct reads and cuts it to `roleMaxReuse 0` / `steps: 40`.
+
 ## Optional Kilo harness hooks
 
-These hooks are documented for adopters. `home/.config/kilo/kilo.jsonc` currently leaves `compaction` unconfigured and no longer opts out of `experimental.openTelemetry`; neither hook is required for the PS-based policy.
+These hooks are configured in `home/.config/kilo/kilo.jsonc` (`"compaction": { "auto": true, "prune": true }`, `agent.<role>.steps`, and default `experimental.openTelemetry`).
 
 - **Exact `tokens` telemetry override:** when the harness exposes context-token usage, pass it as `tokens=<n>` in the task header or `CONTEXT:` line and band by percentage instead of PS.
-- **`compaction.auto` / `prune` / `reserved`:** currently unconfigured and optional. Use Kilo's automatic compaction, pruning, and reserved-context settings as a safety net. When compaction fires, treat the context as `RED` and re-project the Run State into a `HANDOFF:`.
+- **`compaction.auto` / `prune` / `reserved`:** `kilo.jsonc` enables `compaction: { auto: true, prune: true }` plus buffered per-agent `steps:` circuit-breakers (`implementor: 225`, `test-*: 130`, `explore: 60`; read-only/`merger` roles equal `roleTurnCap`) as a mechanical safety net. When compaction fires, treat the context as `RED` and re-project the Run State into a `HANDOFF:`.
 - **`experimental.openTelemetry`:** `home/.config/kilo/kilo.jsonc` no longer sets it to `false`, so the schema default (`true`) applies. Actual OTLP export still requires `OTEL_EXPORTER_OTLP_ENDPOINT` (for example `http://localhost:4318`); add `OTEL_BSP_SCHEDULE_DELAY=1000` for short `kilo run` sessions so spans flush before exit. Telemetry may capture prompts, tool I/O, and file paths, so treat endpoints and exports as sensitive, disable export while handling secrets, and review provider retention before enabling a remote collector.
 
 ## Evaluation plan

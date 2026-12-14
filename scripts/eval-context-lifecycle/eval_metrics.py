@@ -33,13 +33,13 @@ INT_RE = re.compile(r"^-?\d+$")
 POLICY_MATRIX = {
     "explore": {"role_cap": 100, "max_reuse": "0", "turn_cap": 40},
     "researcher": {"role_cap": 140, "max_reuse": "1", "turn_cap": 55},
-    "architect": {"role_cap": 180, "max_reuse": "1", "turn_cap": 60},
+    "architect": {"role_cap": 180, "max_reuse": "0", "turn_cap": 40},
     "test-js-ts": {"role_cap": 200, "max_reuse": "2 + 1 warm COMMIT_ONLY unless RED", "turn_cap": 90},
     "test-laravel": {"role_cap": 200, "max_reuse": "2 + 1 warm COMMIT_ONLY unless RED", "turn_cap": 90},
     "test-react-nextjs": {"role_cap": 200, "max_reuse": "2 + 1 warm COMMIT_ONLY unless RED", "turn_cap": 90},
     "test-vue-nuxt": {"role_cap": 200, "max_reuse": "2 + 1 warm COMMIT_ONLY unless RED", "turn_cap": 90},
-    "implementor": {"role_cap": 220, "max_reuse": "2", "turn_cap": 100},
-    "reviewer": {"role_cap": 220, "max_reuse": "3 narrow RECHECK / 0 unrelated", "turn_cap": 100},
+    "implementor": {"role_cap": 220, "max_reuse": "1", "turn_cap": 100},
+    "reviewer": {"role_cap": 220, "max_reuse": "0 (fresh RECHECK)", "turn_cap": 60},
     "qa-verifier": {"role_cap": 360, "max_reuse": "1 same-mode / 0 cross-mode", "turn_cap": 180},
     "merger": {"role_cap": 80, "max_reuse": "0", "turn_cap": 25},
 }

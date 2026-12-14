@@ -5,6 +5,7 @@ hidden: true
 color: "#F97316"
 model: deepseek/deepseek-flash
 variant: low
+steps: 25
 permission:
   edit: deny
   write: deny
@@ -32,6 +33,7 @@ permission:
   semantic_search: deny
   "rea_*": deny
   "playwright_*": deny
+  "kilo-playwright_*": deny
   "github_*": deny
   "laravel-boost_*": deny
   "nuxt_*": deny
