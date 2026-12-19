@@ -16,7 +16,7 @@
     "npm:@ryan_nookpi/pi-extension-codex-fast-mode@0.2.6",
     "npm:pi-opencode-provider"
   ],
-  "lastChangelogVersion": "1.4.0",
+  "lastChangelogVersion": "1.5.2",
   "deviceId": "fb36ee88-f2f3-4e91-a6e1-d64d6e42bada",
   "defaultProvider": "opencode-go",
   "defaultModel": "deepseek-v4.1-flash",
@@ -26,5 +26,8 @@
     "opencode-go/glm-5.3-flash",
     "opencode-go/gpt-6-luna",
     "opencode-go/mimo-v2.6-pro"
-  ]
+  ],
+  "extensionChangelogVersions": {
+    "{\"source\":\"npm:pi-web-access@0.32.0\",\"scope\":\"user\"}": "0.32.0"
+  }
 }

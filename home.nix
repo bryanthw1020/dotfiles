@@ -387,6 +387,7 @@ in
     treehouse        # isolated git worktrees so parallel jobs can't collide
     no-mistakes      # review-and-test gate for PR work
     pi               # terminal coding agent; flake pins the upstream release
+    herdr-core       # headless persistent terminal runtime (`hc`) for remote herdr-app clients
     strixWrapped     # AI pentest agent; normalizes its settings before every run
     strixGo          # strix wrapper that mints a fresh OpenCode Go session per scan
     agentReapOrphans # reaps orphaned headless Chrome/MCP and temp agent procs

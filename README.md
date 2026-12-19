@@ -119,9 +119,11 @@ That means every time you switch, Homebrew removes any package or cask on your m
 If you already have Homebrew stuff installed that isn't in that list, the first switch will uninstall it.
 Read through `brews` and `casks` before you run `bootstrap.sh` or `rebuild.sh` for the first time, and add anything you want to keep.
 
-**About `herdr`:** it's in the `brews` list.
-It's a real public Homebrew formula (`brew info herdr` finds it in homebrew-core, no tap needed), so it will install fine.
-If you don't use it, just remove it from `brews` in your copy.
+**About `herdr` and `herdr-core`:** `herdr` (the TUI) is in the `brews` list (homebrew-core, no tap needed; remove it from `brews` if you don't use it).
+`herdr-core` (`hc`), the headless runtime used when connecting remotely via the Herdr desktop or mobile app, is installed declaratively from the `llm-agents` flake input (`github:numtide/llm-agents.nix`, Apple Silicon `aarch64-darwin`) and placed on `PATH` via your Nix profile for non-interactive SSH sessions.
+Update it with `nix flake update llm-agents` followed by `./rebuild.sh` (do not run `hc update` on the Nix-managed package).
+`bootstrap.sh` and `rebuild.sh` explicitly allowlist only `https://cache.numtide.com` via `--option extra-substituters` / `--option extra-trusted-public-keys` (keeping `accept-flake-config` off) so `darwin-rebuild` pulls prebuilt binaries instead of compiling Rust + Zig locally.
+It does not share config with Herdr TUI and works with no config file.
 
 **Heads-up:**
 

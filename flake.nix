@@ -14,7 +14,7 @@
     nix-homebrew.url = "github:zhaofengli/nix-homebrew";
 
     # Agent tooling built from source by their own nix flakes.
-    # Pin by updating these inputs (`nix flake update treehouse no-mistakes pi`).
+    # Pin by updating these inputs (`nix flake update treehouse no-mistakes pi llm-agents`).
     treehouse.url = "github:kunchenguid/treehouse";
     treehouse.inputs.nixpkgs.follows = "nixpkgs";
 
@@ -24,9 +24,14 @@
     pi.url = "github:earendil-works/pi/stable";
     pi.inputs.nixpkgs.follows = "nixpkgs";
     pi.inputs.nixpkgs-darwin-x64.follows = "nixpkgs";
+
+    # Packages herdr-core (`hc`). Keep its own nixpkgs (no `follows`) so it
+    # retains zig_0_16 and hits cache.numtide.com instead of compiling from
+    # source. Supports aarch64-darwin (Apple Silicon) and Linux.
+    llm-agents.url = "github:numtide/llm-agents.nix";
   };
 
-  outputs = inputs@{ self, nix-darwin, nix-homebrew, home-manager, treehouse, no-mistakes, pi, nixpkgs }:
+  outputs = inputs@{ self, nix-darwin, nix-homebrew, home-manager, treehouse, no-mistakes, pi, llm-agents, nixpkgs }:
     let
       # The one username line to change if this isn't your machine.
       # bootstrap.sh offers to rewrite this for you if your macOS username differs.
@@ -48,6 +53,7 @@
                 inherit (inputs.treehouse.packages.${final.stdenv.hostPlatform.system}) treehouse;
                 inherit (inputs.no-mistakes.packages.${final.stdenv.hostPlatform.system}) no-mistakes;
                 inherit (inputs.pi.packages.${final.stdenv.hostPlatform.system}) pi;
+                inherit (inputs.llm-agents.packages.${final.stdenv.hostPlatform.system}) herdr-core;
               })
             ];
             home-manager.useGlobalPkgs = true;
