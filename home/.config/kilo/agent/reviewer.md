@@ -3,7 +3,7 @@ description: Internal pragmatic, bug-focused code, security, and test-review sub
 mode: subagent
 hidden: true
 color: "#D97706"
-model: kilo/google/gemini-4-hydrogen
+model: kilo/google/gemini-helium
 variant: high
 steps: 60
 permission:
